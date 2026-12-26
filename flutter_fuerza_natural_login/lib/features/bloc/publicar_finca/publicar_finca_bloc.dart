@@ -1,17 +1,20 @@
-import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_fuerza_natural_login/core/fotos.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
 import 'package:flutter_fuerza_natural_login/core/services/fincas_repository.dart';
+import 'package:latlong2/latlong.dart';
 
 part 'publicar_finca_event.dart';
 part 'publicar_finca_state.dart';
 
 class PublicarFincaBloc extends Bloc<PublicarFincaEvent, PublicarFincaState> {
   final FincasRepository _repo;
+  final FincaModel? _original;
 
   PublicarFincaBloc({FincasRepository? repo})
       : _repo = repo ?? FincasRepository(),
+        _original = null,
         super(const PublicarFincaState()) {
     _registerHandlers();
   }
@@ -19,6 +22,7 @@ class PublicarFincaBloc extends Bloc<PublicarFincaEvent, PublicarFincaState> {
   
   PublicarFincaBloc.editar(FincaModel finca, {FincasRepository? repo})
       : _repo = repo ?? FincasRepository(),
+        _original = finca,
         super(PublicarFincaState(
           fincaId: finca.id,
           nombre: finca.nombre,
@@ -27,10 +31,11 @@ class PublicarFincaBloc extends Bloc<PublicarFincaEvent, PublicarFincaState> {
           descripcion: finca.descripcion,
           superficie: finca.superficie,
           precioDia: finca.precioDia,
-          capacidad: 0,
+          capacidad: finca.capacidad,
           especies: List.from(finca.especies),
           servicios: List.from(finca.servicios),
           normas: finca.normas.join('\n'),
+          punto: finca.punto,
         )) {
     _registerHandlers();
   }
@@ -40,6 +45,7 @@ class PublicarFincaBloc extends Bloc<PublicarFincaEvent, PublicarFincaState> {
     on<PublicarFincaSiguientePaso>(_onSiguientePaso);
     on<PublicarFincaAnteriorPaso>(_onAnteriorPaso);
     on<PublicarFincaActualizarBasico>(_onActualizarBasico);
+    on<PublicarFincaSituar>((e, emit) => emit(state.copyWith(punto: e.punto)));
     on<PublicarFincaActualizarDetalles>(_onActualizarDetalles);
     on<PublicarFincaActualizarEspecies>(_onActualizarEspecies);
     on<PublicarFincaActualizarServicios>(_onActualizarServicios);
@@ -122,10 +128,18 @@ class PublicarFincaBloc extends Bloc<PublicarFincaEvent, PublicarFincaState> {
       
       final formData = FormData.fromMap({
         'nombre': state.nombre,
-        'ubicacion': ubicacion,
-        'provincia': state.provincia,
-        'localidad': state.localidad,
+        // Al editar, la ubicación solo se envía si ha cambiado: el modelo no
+        // guarda el texto original completo y lo recortaría.
+        if (_ubicacionCambiada) ...{
+          'ubicacion': ubicacion,
+          'provincia': state.provincia,
+          'localidad': state.localidad,
+        },
         'descripcion': state.descripcion,
+        if (state.punto case final punto?) ...{
+          'latitud': punto.latitude.toStringAsFixed(6),
+          'longitud': punto.longitude.toStringAsFixed(6),
+        },
         
         'extension': state.superficie,
         'superficie': state.superficie, 
@@ -135,22 +149,11 @@ class PublicarFincaBloc extends Bloc<PublicarFincaEvent, PublicarFincaState> {
         'especies': state.especies.join(','),
         'servicios': state.servicios.join(','),
         'normas': state.normas,
-        'estado': 'activa',
+        // Editar una finca pausada no debe volver a activarla.
+        if (_original == null) 'estado': 'activa',
       });
 
-      
-      for (int i = 0; i < state.fotos.length; i++) {
-        final file = File(state.fotos[i]);
-        if (await file.exists()) {
-          formData.files.add(MapEntry(
-            'imagenes[]',
-            await MultipartFile.fromFile(
-              file.path,
-              filename: 'foto_$i.jpg',
-            ),
-          ));
-        }
-      }
+      formData.files.addAll(await fotosParaEnviar(state.fotos));
 
       if (state.fincaId != null) {
         await _repo.actualizarFincaFormData(state.fincaId!, formData);
@@ -162,6 +165,11 @@ class PublicarFincaBloc extends Bloc<PublicarFincaEvent, PublicarFincaState> {
       emit(state.copyWith(publicando: false, error: err.toString()));
     }
   }
+
+  bool get _ubicacionCambiada =>
+      _original == null ||
+      state.provincia != _original.provincia ||
+      state.localidad != (_original.localidad ?? '');
 
   void _onReset(PublicarFincaReset e, Emitter<PublicarFincaState> emit) {
     emit(const PublicarFincaState());

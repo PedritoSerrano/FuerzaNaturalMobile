@@ -16,7 +16,6 @@ class MisFincasBloc extends Bloc<MisFincasEvent, MisFincasState> {
     on<MisFincasActivarFinca>(_onActivar);
     on<MisFincasEliminarFinca>(_onEliminar);
     on<MisFincasAgregarFinca>(_onAgregar);
-    on<MisFincasActualizarFotos>(_onActualizarFotos);
     on<MisFincasInactivarFinca>(_onInactivar);
   }
 
@@ -80,21 +79,6 @@ class MisFincasBloc extends Bloc<MisFincasEvent, MisFincasState> {
     emit(MisFincasLoaded([...current.fincas, event.finca]));
   }
 
-  Future<void> _onActualizarFotos(
-      MisFincasActualizarFotos event, Emitter<MisFincasState> emit) async {
-    try {
-      final updated = await _repo.agregarFotosFinca(event.fincaId, event.nuevasFotos);
-      final current = state;
-      if (current is MisFincasLoaded) {
-        final list = current.fincas
-            .map((f) => f.id == event.fincaId ? updated : f)
-            .toList();
-        emit(MisFincasLoaded(list));
-      }
-    } catch (_) {
-      
-    }
-  }
 
   Future<void> _onInactivar(
       MisFincasInactivarFinca event, Emitter<MisFincasState> emit) async {

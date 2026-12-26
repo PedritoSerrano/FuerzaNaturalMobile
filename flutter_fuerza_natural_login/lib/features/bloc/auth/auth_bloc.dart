@@ -32,9 +32,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           emit(AuthAuthenticated(user));
         } catch (e) {
           
-          debugPrint('[AuthBloc] getMe FALLÓ → $e → limpiando token');
-          await _repo.deleteToken();
-          emit(const AuthUnauthenticated());
+          // Si la sesión no vale, el interceptor ya ha borrado el token (401).
+          // Con cualquier otro fallo se conserva: quedarse sin cobertura no
+          // debe cerrar la sesión.
+          debugPrint('[AuthBloc] getMe FALLÓ → $e');
+          emit(await _repo.isLoggedIn()
+              ? AuthSinConexion(e.toString())
+              : const AuthUnauthenticated());
         }
       } else {
         emit(const AuthUnauthenticated());
@@ -68,6 +72,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         apellidos: e.apellidos,
         email: e.email,
         password: e.password,
+        telefono: e.telefono,
       );
       debugPrint('[AuthBloc] register OK → ${user.email}');
       emit(AuthAuthenticated(user));

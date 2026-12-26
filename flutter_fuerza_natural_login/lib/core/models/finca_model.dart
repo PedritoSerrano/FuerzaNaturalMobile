@@ -1,4 +1,6 @@
 import 'package:flutter_fuerza_natural_login/core/config/api_config.dart';
+import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
+import 'package:latlong2/latlong.dart';
 
 enum EstadoFinca { activa, pausada, inactiva }
 
@@ -9,7 +11,8 @@ class FincaModel {
   final String provincia;
   final String pais;
   final String? localidad;
-  final double superficie; 
+  final double superficie;
+  final int capacidad;
   final double precioDia;
   final double valoracion;
   final int numeroResenas;
@@ -23,6 +26,19 @@ class FincaModel {
   final String propietarioId;
   final int totalReservas;
   final int reservasPendientes;
+  final LatLng? punto;
+
+  /// Tipos con alguna jornada abierta de hoy en adelante.
+  final Set<TipoReserva> tiposProximos;
+
+  final int senalPorcentaje;
+  final int diasCancelacion;
+
+  /// Si no, solo se puede reservar en las jornadas publicadas.
+  final bool admitePeticiones;
+
+  /// Solo lo recibe su dueño.
+  final String instruccionesPago;
 
   const FincaModel({
     required this.id,
@@ -32,6 +48,7 @@ class FincaModel {
     required this.pais,
     this.localidad,
     required this.superficie,
+    this.capacidad = 0,
     required this.precioDia,
     this.valoracion = 0.0,
     this.numeroResenas = 0,
@@ -45,9 +62,15 @@ class FincaModel {
     required this.propietarioId,
     this.totalReservas = 0,
     this.reservasPendientes = 0,
+    this.punto,
+    this.tiposProximos = const {},
+    this.senalPorcentaje = 0,
+    this.diasCancelacion = 15,
+    this.admitePeticiones = true,
+    this.instruccionesPago = '',
   });
 
-  String get ubicacion => '$provincia, $pais';
+  String get ubicacion => [provincia, pais].where((e) => e.isNotEmpty).join(', ');
 
   
   static double _d(dynamic v) =>
@@ -78,11 +101,13 @@ class FincaModel {
     if (v == null) return EstadoFinca.activa;
     final s = v.toString().toLowerCase().trim();
     if (s.isEmpty) return EstadoFinca.activa;
-    if (s == 'activa' || s == 'activo' || s == 'active' || s == '1' || s == 'true')
+    if (s == 'activa' || s == 'activo' || s == 'active' || s == '1' || s == 'true') {
       return EstadoFinca.activa;
+    }
     if (s == 'pausada' || s == 'pausado' || s == 'paused') return EstadoFinca.pausada;
-    if (s == 'inactiva' || s == 'inactivo' || s == 'inactive' || s == '0' || s == 'false')
+    if (s == 'inactiva' || s == 'inactivo' || s == 'inactive' || s == '0' || s == 'false') {
       return EstadoFinca.inactiva;
+    }
     return EstadoFinca.inactiva;
   }
 
@@ -109,16 +134,15 @@ class FincaModel {
   }
 
   
+  /// La API guarda rutas relativas: aquí se convierten en direcciones completas.
+  static String urlImagen(String ruta) => ruta.startsWith('/')
+      ? ApiConfig.baseUrl.replaceAll('/api', '') + ruta
+      : _fixImageUrl(ruta);
+
   static List<String> _parseImagenes(dynamic imagenes) {
-    final base = ApiConfig.baseUrl.replaceAll('/api', '');
     if (imagenes is! List) return [];
     return imagenes
-        .map((e) {
-          final s = e.toString();
-          if (s.isEmpty) return '';
-          if (s.startsWith('/')) return base + s;
-          return _fixImageUrl(s);
-        })
+        .map((e) => urlImagen(e.toString()))
         .where((s) => s.isNotEmpty)
         .toList();
   }
@@ -126,16 +150,12 @@ class FincaModel {
   
   
   static String? _firstImage(dynamic imagenes, dynamic imageUrl, dynamic imageUrlAlt) {
-    String? raw;
-    if (imageUrl != null && imageUrl.toString().isNotEmpty) raw = imageUrl.toString();
-    else if (imageUrlAlt != null && imageUrlAlt.toString().isNotEmpty) raw = imageUrlAlt.toString();
-    else if (imagenes is List && imagenes.isNotEmpty) raw = imagenes[0].toString();
-    else if (imagenes is String && imagenes.isNotEmpty) raw = imagenes;
-    if (raw == null || raw.isEmpty) return null;
-    if (raw.startsWith('/')) {
-      return ApiConfig.baseUrl.replaceAll('/api', '') + raw;
+    final candidatas = [imageUrl, imageUrlAlt, if (imagenes is List) ...imagenes.take(1) else imagenes];
+    for (final candidata in candidatas) {
+      final ruta = candidata?.toString() ?? '';
+      if (ruta.isNotEmpty) return urlImagen(ruta);
     }
-    return _fixImageUrl(raw);
+    return null;
   }
 
   factory FincaModel.fromJson(Map<String, dynamic> json) {
@@ -149,6 +169,7 @@ class FincaModel {
       localidad: json['localidad']?.toString(),
       
       superficie: _d(json['extension'] ?? json['superficie']),
+      capacidad: _i(json['capacidad']),
       
       precioDia: _d(json['precio_base'] ?? json['precio_dia'] ?? json['precioDia']),
       valoracion: _d(json['valoracion_avg'] ?? json['valoracion']),
@@ -164,6 +185,14 @@ class FincaModel {
       propietarioId: (json['id_propietario'] ?? json['propietarioId'] ?? json['user_id'] ?? json['owner_id'] ?? '0').toString(),
       totalReservas: _i(json['total_eventos'] ?? json['totalReservas'] ?? json['total_reservas']),
       reservasPendientes: _i(json['reservasPendientes'] ?? json['reservas_pendientes']),
+      punto: json['latitud'] == null || json['longitud'] == null
+          ? null
+          : LatLng(_d(json['latitud']), _d(json['longitud'])),
+      tiposProximos: _list(json['tipos_proximos']).map(ReservaModel.leerTipo).nonNulls.toSet(),
+      senalPorcentaje: _i(json['senal_porcentaje']),
+      diasCancelacion: _i(json['dias_cancelacion'] ?? 15),
+      admitePeticiones: json['admite_peticiones'] == null || _b(json['admite_peticiones']),
+      instruccionesPago: json['instrucciones_pago']?.toString() ?? '',
     );
   }
 
@@ -189,6 +218,8 @@ class FincaModel {
       'propietarioId': propietarioId,
       'totalReservas': totalReservas,
       'reservasPendientes': reservasPendientes,
+      'latitud': punto?.latitude,
+      'longitud': punto?.longitude,
     };
   }
 
@@ -233,6 +264,12 @@ class FincaModel {
       propietarioId: propietarioId,
       totalReservas: totalReservas ?? this.totalReservas,
       reservasPendientes: reservasPendientes ?? this.reservasPendientes,
+      punto: punto,
+      tiposProximos: tiposProximos,
+      senalPorcentaje: senalPorcentaje,
+      diasCancelacion: diasCancelacion,
+      admitePeticiones: admitePeticiones,
+      instruccionesPago: instruccionesPago,
     );
   }
 }

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_fuerza_natural_login/core/config/api_config.dart';
+import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/services/api_service.dart';
-
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/app_error_widget.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/comunes.dart';
 class MisResenasPage extends StatefulWidget {
   const MisResenasPage({super.key});
 
@@ -31,72 +34,33 @@ class _MisResenasPageState extends State<MisResenasPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1e5a3a),
-        foregroundColor: Colors.white,
-        title: const Text('Mis Rese\u00f1as',
-            style: TextStyle(fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        elevation: 0,
-      ),
-      body: FutureBuilder<List<_ResenaData>>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: Color(0xFF1e5a3a)),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(leading: const BotonAtras(), title: const Text('Mis reseñas')),
+        body: FutureBuilder<List<_ResenaData>>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) return const Cargando();
+            if (snap.hasError) {
+              return AppErrorWidget(
+                mensaje: 'No se han podido cargar tus reseñas.',
+                onRetry: () => setState(() => _future = _cargar()),
+              );
+            }
+            final resenas = snap.requireData;
+            if (resenas.isEmpty) {
+              return const Center(
+                child: Vacio(texto: 'Cuando termines una jornada podrás contar qué tal fue.'),
+              );
+            }
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(margen, 4, margen, 32),
+              itemCount: resenas.length,
+              separatorBuilder: (_, _) => const Divider(),
+              itemBuilder: (_, i) => _FilaResena(resenas[i]),
             );
-          }
-          if (snap.hasError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline,
-                      size: 48, color: Colors.red),
-                  const SizedBox(height: 12),
-                  Text(snap.error.toString(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.black54)),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () =>
-                        setState(() => _future = _cargar()),
-                    child: const Text('Reintentar'),
-                  ),
-                ],
-              ),
-            );
-          }
-          final resenas = snap.data ?? [];
-          if (resenas.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.rate_review_outlined,
-                      size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'A\u00fan no has escrito ninguna rese\u00f1a',
-                    style: TextStyle(fontSize: 16, color: Colors.black54),
-                  ),
-                ],
-              ),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: resenas.length,
-            itemBuilder: (_, i) => _ResenaCard(resena: resenas[i]),
-          );
-        },
-      ),
-    );
-  }
+          },
+        ),
+      );
 }
 
 class _ResenaData {
@@ -129,76 +93,28 @@ class _ResenaData {
   }
 }
 
-class _ResenaCard extends StatelessWidget {
+class _FilaResena extends StatelessWidget {
   final _ResenaData resena;
-  const _ResenaCard({required this.resena});
-
-  String _fmtDate(DateTime d) {
-    const months = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun',
-        'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-    return '${d.day} ${months[d.month]} ${d.year}';
-  }
+  const _FilaResena(this.resena);
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  resena.fincaNombre,
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.bold),
-                ),
-              ),
-              ...List.generate(
-                5,
-                (i) => Icon(
-                  i < resena.puntuacion ? Icons.star : Icons.star_border,
-                  color: const Color(0xFFFFC107),
-                  size: 18,
-                ),
-              ),
-            ],
-          ),
-          if (resena.comentario != null && resena.comentario!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              resena.comentario!,
-              style: const TextStyle(fontSize: 14, color: Colors.black87),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(resena.fincaNombre, style: Textos.fuerte)),
+                Estrellas(resena.puntuacion),
+              ],
             ),
-          ],
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(Icons.calendar_today,
-                  size: 12, color: Colors.grey),
-              const SizedBox(width: 4),
-              Text(
-                _fmtDate(resena.fecha),
-                style:
-                    const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
+            Text(fechaCorta(resena.fecha), style: Textos.suave),
+            if (resena.comentario?.isNotEmpty ?? false) ...[
+              const SizedBox(height: 6),
+              Text(resena.comentario!),
             ],
-          ),
-        ],
-      ),
-    );
-  }
+          ],
+        ),
+      );
 }

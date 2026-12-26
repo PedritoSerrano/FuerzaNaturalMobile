@@ -12,50 +12,15 @@ class MisReservasBloc extends Bloc<MisReservasEvent, MisReservasState> {
       : _repo = repo ?? ReservasRepository(),
         super(const MisReservasInitial()) {
     on<MisReservasLoadRequested>(_onLoadRequested);
-    on<MisReservasFiltrarPorEstado>(_onFiltrar);
   }
 
   Future<void> _onLoadRequested(
       MisReservasLoadRequested event, Emitter<MisReservasState> emit) async {
-    emit(const MisReservasLoading());
+    if (state is! MisReservasLoaded) emit(const MisReservasLoading());
     try {
-      final todas = await _repo.getMisReservas();
-      emit(MisReservasLoaded(todas: todas, mostradas: todas));
+      emit(MisReservasLoaded(await _repo.getMisReservas()));
     } catch (e) {
       emit(MisReservasError(e.toString()));
     }
-  }
-
-  void _onFiltrar(
-      MisReservasFiltrarPorEstado event, Emitter<MisReservasState> emit) {
-    final current = state;
-    if (current is! MisReservasLoaded) return;
-
-    List<ReservaModel> filtradas;
-    switch (event.filtro) {
-      case 'activas':
-        filtradas = current.todas
-            .where((r) =>
-                r.estado == EstadoReserva.confirmada ||
-                r.estado == EstadoReserva.pendiente ||
-                r.estado == EstadoReserva.enCurso)
-            .toList();
-        break;
-      case 'pasadas':
-        filtradas = current.todas
-            .where((r) =>
-                r.estado == EstadoReserva.completada ||
-                r.estado == EstadoReserva.cancelada)
-            .toList();
-        break;
-      default:
-        filtradas = current.todas;
-    }
-
-    emit(MisReservasLoaded(
-      todas: current.todas,
-      mostradas: filtradas,
-      filtroActivo: event.filtro,
-    ));
   }
 }

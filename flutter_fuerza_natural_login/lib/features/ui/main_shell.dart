@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/iconos.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/auth/auth_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/explorar/explorar_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/navigation/navigation_bloc.dart';
+import 'package:flutter_fuerza_natural_login/features/bloc/organizar/organizar_cubit.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/reservas/mis_reservas_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/explorar_page.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/organizar_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/reservas_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/perfil_page.dart';
 
@@ -23,15 +27,18 @@ class MainShell extends StatelessWidget {
           create: (_) => MisReservasBloc()
             ..add(const MisReservasLoadRequested()),
         ),
+        BlocProvider(create: (_) => OrganizarCubit()),
         BlocProvider(
           create: (_) => ExplorarBloc(currentUserId: userId)
             ..add(const ExplorarLoadRequested()),
         ),
       ],
       child: BlocListener<NavigationBloc, NavigationState>(
-        listenWhen: (prev, curr) => prev.currentIndex != curr.currentIndex,
+        listenWhen: (prev, curr) =>
+            prev.currentIndex != curr.currentIndex || prev.organiza != curr.organiza,
         listener: (context, state) {
-          
+          // También al entrar en la app: la pestaña lleva la cuenta de las reservas por responder.
+          if (state.organiza) context.read<OrganizarCubit>().cargar();
           switch (state.currentIndex) {
             case 0:
               context
@@ -48,14 +55,15 @@ class MainShell extends StatelessWidget {
             return Scaffold(
               body: IndexedStack(
                 index: state.currentIndex,
-                children: const [
-                  ExplorarPage(),
-                  ReservasPage(),
-                  PerfilPage(),
+                children: [
+                  const ExplorarPage(),
+                  const ReservasPage(),
+                  const PerfilPage(),
+                  if (state.organiza) const OrganizarPage(),
                 ],
               ),
               bottomNavigationBar:
-                  _BottomNav(currentIndex: state.currentIndex),
+                  _BottomNav(currentIndex: state.currentIndex, organiza: state.organiza),
             );
           },
         ),
@@ -66,38 +74,35 @@ class MainShell extends StatelessWidget {
 
 class _BottomNav extends StatelessWidget {
   final int currentIndex;
-  const _BottomNav({required this.currentIndex});
+  final bool organiza;
+  const _BottomNav({required this.currentIndex, required this.organiza});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFE0E0E0))),
-      ),
-      child: BottomNavigationBar(
-        currentIndex: currentIndex,
-        onTap: (i) =>
-            context.read<NavigationBloc>().add(NavigationTabChanged(i)),
-        selectedItemColor: const Color(0xFF1e5a3a),
-        unselectedItemColor: Colors.grey,
-        backgroundColor: Colors.white,
-        elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.explore_outlined),
-            activeIcon: Icon(Icons.explore),
-            label: 'Explorar',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_today_outlined),
-            activeIcon: Icon(Icons.calendar_today),
-            label: 'Reservas',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: 'Perfil',
-          ),
+    // Perfil siempre es la última que se ve, aunque Organizar se haya añadido después.
+    final paginas = [0, 1, if (organiza) 3, 2];
+    return DecoratedBox(
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: Paleta.linea))),
+      child: NavigationBar(
+        selectedIndex: paginas.indexOf(currentIndex),
+        onDestinationSelected: (i) =>
+            context.read<NavigationBloc>().add(NavigationTabChanged(paginas[i])),
+        destinations: [
+          const NavigationDestination(icon: Icon(Iconos.buscar), label: 'Explorar'),
+          const NavigationDestination(icon: Icon(Iconos.calendario), label: 'Reservas'),
+          if (organiza)
+            NavigationDestination(
+              icon: BlocBuilder<OrganizarCubit, OrganizarState>(
+                builder: (_, state) => Badge.count(
+                  count: state.pendientes.length,
+                  isLabelVisible: state.pendientes.isNotEmpty,
+                  backgroundColor: Paleta.naranja,
+                  child: const Icon(Iconos.organizar),
+                ),
+              ),
+              label: 'Organizar',
+            ),
+          const NavigationDestination(icon: Icon(Iconos.persona), label: 'Perfil'),
         ],
       ),
     );

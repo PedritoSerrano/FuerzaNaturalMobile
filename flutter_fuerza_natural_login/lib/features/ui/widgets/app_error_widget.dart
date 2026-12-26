@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/iconos.dart';
 class AppErrorWidget extends StatelessWidget {
   final String mensaje;
   final VoidCallback? onRetry;
@@ -9,7 +10,7 @@ class AppErrorWidget extends StatelessWidget {
     super.key,
     required this.mensaje,
     this.onRetry,
-    this.icon = Icons.error_outline_rounded,
+    this.icon = Iconos.error,
   });
 
   @override
@@ -20,52 +21,25 @@ class AppErrorWidget extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 48, color: Colors.red.shade400),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Algo ha salido mal',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF333333),
-              ),
-              textAlign: TextAlign.center,
-            ),
+            Icon(icon, size: 34, color: Paleta.tinta2),
+            const SizedBox(height: 16),
+            Text('Algo ha salido mal', style: Textos.seccion),
             const SizedBox(height: 10),
             Text(
               mensaje,
               style: const TextStyle(
-                fontSize: 14,
-                color: Colors.black54,
+                fontSize: 15,
+                color: Paleta.tinta2,
                 height: 1.4,
               ),
               textAlign: TextAlign.center,
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 24),
-              ElevatedButton.icon(
+              OutlinedButton.icon(
                 onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const Icon(Iconos.reintentar, size: 18),
                 label: const Text('Reintentar'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1e5a3a),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  elevation: 0,
-                ),
               ),
             ],
           ],

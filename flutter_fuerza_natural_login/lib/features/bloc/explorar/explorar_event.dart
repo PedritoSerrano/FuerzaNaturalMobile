@@ -8,22 +8,8 @@ class ExplorarLoadRequested extends ExplorarEvent {
   const ExplorarLoadRequested();
 }
 
-class ExplorarSearchChanged extends ExplorarEvent {
-  final String query;
-  const ExplorarSearchChanged(this.query);
-}
-
-class ExplorarSearchCleared extends ExplorarEvent {
-  const ExplorarSearchCleared();
-}
-
+/// Recibe los filtros que hay puestos y devuelve los nuevos.
 class ExplorarFiltrosChanged extends ExplorarEvent {
-  final String? provincia;
-  final double? maxPrecio;
-  final double? minSuperficie;
-  const ExplorarFiltrosChanged({
-    this.provincia,
-    this.maxPrecio,
-    this.minSuperficie,
-  });
+  final Filtros Function(Filtros actuales) cambiar;
+  const ExplorarFiltrosChanged(this.cambiar);
 }

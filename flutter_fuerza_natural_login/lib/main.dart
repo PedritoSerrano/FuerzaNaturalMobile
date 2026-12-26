@@ -1,17 +1,21 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_fuerza_natural_login/core/services/api_service.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/auth/auth_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/navigation/navigation_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/login_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/main_shell.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/app_error_widget.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/comunes.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  await const FlutterSecureStorage().deleteAll();
+  // Los registros llevan datos personales: solo en desarrollo.
+  if (kReleaseMode) debugPrint = (_, {wrapWidth}) {};
   runApp(const FuerzaNaturalApp());
 }
 
@@ -25,29 +29,10 @@ class FuerzaNaturalApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Fuerza Natural',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF1e5a3a),
-            primary: const Color(0xFF1e5a3a),
-          ).copyWith(
-            
-            outline: const Color(0xFFBDBDBD),
-            outlineVariant: const Color(0xFFE0E0E0),
-            surfaceContainerHighest: const Color(0xFFF0F0F0),
-          ),
-          useMaterial3: true,
-          fontFamily: 'Roboto',
-          
-          inputDecorationTheme: const InputDecorationTheme(
-            border: OutlineInputBorder(
-              borderSide: BorderSide(color: Color(0xFFE0E0E0)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: Color(0xFFE0E0E0)),
-            ),
-          ),
-          dividerTheme: const DividerThemeData(color: Color(0xFFE0E0E0)),
-        ),
+        theme: temaFuerzaNatural(),
+        locale: const Locale('es'),
+        supportedLocales: const [Locale('es')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: const _AppRouter(),
       ),
     );
@@ -87,30 +72,32 @@ class _AppRouterState extends State<_AppRouter> {
   @override
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
-      listenWhen: (_, current) => current is AuthError,
+      listenWhen: (_, current) => current is AuthError || current is AuthUnauthenticated,
       listener: (context, state) {
         if (state is AuthError) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(state.message),
-            backgroundColor: Colors.red.shade700,
-            behavior: SnackBarBehavior.floating,
-          ));
+          avisar(context, state.message, error: true);
+        } else {
+          // La sesión puede caducar con otra pantalla abierta encima.
+          Navigator.of(context).popUntil((ruta) => ruta.isFirst);
         }
       },
       child: BlocBuilder<AuthBloc, AuthState>(
+        // Al enviar el formulario de acceso se mantiene en pantalla: así no se
+        // pierde lo escrito si la contraseña es incorrecta.
+        buildWhen: (previous, current) => !(current is AuthLoading &&
+            (previous is AuthUnauthenticated || previous is AuthError)),
         builder: (context, state) {
           if (state is AuthLoading || state is AuthInitial) {
             return const Scaffold(
-              backgroundColor: Color(0xFF1e5a3a),
-              body: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.terrain, color: Colors.white, size: 64),
-                    SizedBox(height: 20),
-                    CircularProgressIndicator(color: Colors.white),
-                  ],
-                ),
+              body: Cargando(),
+            );
+          }
+
+          if (state is AuthSinConexion) {
+            return Scaffold(
+              body: AppErrorWidget(
+                mensaje: state.message,
+                onRetry: () => context.read<AuthBloc>().add(const AuthCheckRequested()),
               ),
             );
           }

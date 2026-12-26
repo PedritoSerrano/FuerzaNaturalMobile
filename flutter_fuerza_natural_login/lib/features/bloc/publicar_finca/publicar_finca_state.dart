@@ -15,6 +15,7 @@ class PublicarFincaState {
   final List<String> servicios;
   final String normas;
   final List<String> fotos; 
+  final LatLng? punto;
   final bool publicando;
   final bool publicada;
   final String? error;
@@ -33,6 +34,7 @@ class PublicarFincaState {
     this.servicios = const [],
     this.normas = '',
     this.fotos = const [],
+    this.punto,
     this.publicando = false,
     this.publicada = false,
     this.error,
@@ -47,6 +49,8 @@ class PublicarFincaState {
         return nombre.trim().isNotEmpty &&
             provincia.isNotEmpty &&
             descripcion.trim().length >= 20;
+      case 1:
+        return superficie > 0 && precioDia > 0;
       case 2: 
         return especies.isNotEmpty;
       default:
@@ -74,6 +78,7 @@ class PublicarFincaState {
     List<String>? servicios,
     String? normas,
     List<String>? fotos,
+    LatLng? punto,
     bool? publicando,
     bool? publicada,
     String? error,
@@ -92,6 +97,7 @@ class PublicarFincaState {
       servicios: servicios ?? this.servicios,
       normas: normas ?? this.normas,
       fotos: fotos ?? this.fotos,
+      punto: punto ?? this.punto,
       publicando: publicando ?? this.publicando,
       publicada: publicada ?? this.publicada,
       error: error,

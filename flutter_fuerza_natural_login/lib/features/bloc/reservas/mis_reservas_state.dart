@@ -13,25 +13,20 @@ class MisReservasLoading extends MisReservasState {
 }
 
 class MisReservasLoaded extends MisReservasState {
-  final List<ReservaModel> todas;
-  final List<ReservaModel> mostradas;
-  final String filtroActivo; 
+  /// La más próxima primero.
+  final List<ReservaModel> proximas;
 
-  const MisReservasLoaded({
-    required this.todas,
-    required this.mostradas,
-    this.filtroActivo = 'todas',
-  });
+  /// Completadas y canceladas, la más reciente primero.
+  final List<ReservaModel> pasadas;
 
-  int get totalActivas => todas
-      .where((r) =>
-          r.estado == EstadoReserva.confirmada ||
-          r.estado == EstadoReserva.pendiente ||
-          r.estado == EstadoReserva.enCurso)
-      .length;
+  MisReservasLoaded(List<ReservaModel> todas)
+      : proximas = todas.where((r) => !_terminada(r)).toList()
+          ..sort((a, b) => a.fechaInicio.compareTo(b.fechaInicio)),
+        pasadas = todas.where(_terminada).toList()
+          ..sort((a, b) => b.fechaInicio.compareTo(a.fechaInicio));
 
-  int get totalCompletadas =>
-      todas.where((r) => r.estado == EstadoReserva.completada).length;
+  static bool _terminada(ReservaModel r) =>
+      r.estado == EstadoReserva.completada || r.estado == EstadoReserva.cancelada;
 }
 
 class MisReservasError extends MisReservasState {

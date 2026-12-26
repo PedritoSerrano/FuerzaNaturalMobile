@@ -46,12 +46,11 @@ class ApiService {
           debugPrint(
             '[ApiService] ERROR ${error.response?.statusCode ?? error.type.name} '
             '${error.requestOptions.uri}\n'
-            '  message: ${error.message}\n'
-            '  data: ${error.response?.data}',
+            '  message: ${error.message}',
           );
           if (error.response?.statusCode == 401) {
             debugPrint('[ApiService] 401 detectado → borrando token y notificando');
-            await _storage.delete(key: _tokenKey);
+            await deleteToken();
             _unauthorizedController.add(null);
           }
           return handler.next(error);
@@ -64,7 +63,13 @@ class ApiService {
   Future<void> saveToken(String token) =>
       _storage.write(key: _tokenKey, value: token);
 
-  Future<void> deleteToken() => _storage.delete(key: _tokenKey);
+  /// Con la sesión se va todo lo guardado: también las listas de asistentes.
+  Future<void> deleteToken() => _storage.deleteAll();
+
+  Future<void> guardar(String clave, String valor) => _storage.write(key: clave, value: valor);
+  Future<String?> leer(String clave) => _storage.read(key: clave);
+  Future<void> borrar(String clave) => _storage.delete(key: clave);
+  Future<Map<String, String>> guardado() => _storage.readAll();
 
   Future<String?> getToken() => _storage.read(key: _tokenKey);
 
@@ -77,13 +82,21 @@ class ApiService {
   Future<Response> post(String path, {dynamic data}) =>
       _dio.post(path, data: data);
 
+  /// Subir fotos puede tardar más que una petición normal.
   Future<Response> postFormData(String path, {required FormData data}) =>
       _dio.post(path, data: data,
-          options: Options(contentType: 'multipart/form-data'));
+          options: Options(
+            contentType: 'multipart/form-data',
+            sendTimeout: const Duration(seconds: 60),
+            receiveTimeout: const Duration(seconds: 60),
+          ));
 
-  Future<Response> patchFormData(String path, {required FormData data}) =>
-      _dio.patch(path, data: data,
-          options: Options(contentType: 'multipart/form-data'));
+  /// PHP solo lee los archivos adjuntos si la petición es POST, así que se
+  /// envía como POST y Laravel la trata como PATCH gracias al campo _method.
+  Future<Response> patchFormData(String path, {required FormData data}) {
+    data.fields.add(const MapEntry('_method', 'PATCH'));
+    return postFormData(path, data: data);
+  }
 
   Future<Response> put(String path, {dynamic data}) =>
       _dio.put(path, data: data);
@@ -91,5 +104,5 @@ class ApiService {
   Future<Response> patch(String path, {dynamic data}) =>
       _dio.patch(path, data: data);
 
-  Future<Response> delete(String path) => _dio.delete(path);
+  Future<Response> delete(String path, {dynamic data}) => _dio.delete(path, data: data);
 }

@@ -19,7 +19,7 @@ class PerfilBloc extends Bloc<PerfilEvent, PerfilState> {
     PerfilLoadRequested event,
     Emitter<PerfilState> emit,
   ) async {
-    emit(const PerfilLoading());
+    if (state is! PerfilLoaded) emit(const PerfilLoading());
     try {
       final user = await _repo.getMe();
       emit(PerfilLoaded(user: user));

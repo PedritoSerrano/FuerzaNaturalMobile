@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/models/user_model.dart';
 import 'package:flutter_fuerza_natural_login/core/services/auth_repository.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/iconos.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/auth/auth_bloc.dart';
+import 'package:flutter_fuerza_natural_login/features/bloc/navigation/navigation_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/perfil/perfil_bloc.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/creditos_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/mis_fincas_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/mis_resenas_page.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/acceso.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/widgets/app_error_widget.dart';
-
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/comunes.dart';
 class PerfilPage extends StatelessWidget {
   const PerfilPage({super.key});
 
@@ -15,7 +22,18 @@ class PerfilPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) => PerfilBloc()..add(const PerfilLoadRequested()),
-      child: const _PerfilView(),
+      // Al entrar en la pestaña se actualiza: puede haber una reserva nueva.
+      child: BlocListener<NavigationBloc, NavigationState>(
+        listenWhen: (antes, ahora) => antes.currentIndex != 2 && ahora.currentIndex == 2,
+        listener: (context, _) => context.read<PerfilBloc>().add(const PerfilLoadRequested()),
+        child: BlocListener<PerfilBloc, PerfilState>(
+          listener: (context, state) {
+            if (state is! PerfilLoaded) return;
+            context.read<NavigationBloc>().add(NavigationOrganizaCambiado(state.user.fincasCount > 0));
+          },
+          child: const _PerfilView(),
+        ),
+      ),
     );
   }
 }
@@ -29,9 +47,7 @@ class _PerfilView extends StatelessWidget {
       builder: (context, state) {
         if (state is PerfilLoading || state is PerfilInitial) {
           return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(color: Color(0xFF1e5a3a)),
-            ),
+            body: Cargando(),
           );
         }
         if (state is PerfilLoaded) {
@@ -51,411 +67,99 @@ class _PerfilView extends StatelessWidget {
 
   Widget _buildLoaded(BuildContext context, PerfilLoaded state) {
     final user = state.user;
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: CustomScrollView(
-        slivers: [
-          
-          SliverToBoxAdapter(
-            child: Container(
-              color: const Color(0xFF1e5a3a),
-              padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + 16,
-                left: 20,
-                right: 20,
-                bottom: 24,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text(
-                    'Mi Perfil',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Gestiona tu cuenta y preferencias',
-                    style: TextStyle(
-                        color: Color(0xFFB9F6CA), fontSize: 14),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          SliverPadding(
-            padding: const EdgeInsets.all(16),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      
-                      Row(
-                        children: [
-                          Stack(
-                            children: [
-                              CircleAvatar(
-                                radius: 32,
-                                backgroundColor:
-                                    const Color(0xFFE8F5E9),
-                                child: Text(
-                                  user.nombre[0].toUpperCase(),
-                                  style: const TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1e5a3a),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(width: 14),
-                          Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.nombreCompleto,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  const Icon(Icons.calendar_today,
-                                      size: 13,
-                                      color: Colors.grey),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Miembro desde ${_formatMonth(user.fechaRegistro)}',
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      const Divider(height: 1),
-                      const SizedBox(height: 12),
-                      
-                      _ContactRow(
-                          icon: Icons.email_outlined,
-                          text: user.email),
-                      if (user.telefono != null)
-                        _ContactRow(
-                            icon: Icons.phone_outlined,
-                            text: user.telefono!),
-                      if (user.ubicacion != null)
-                        _ContactRow(
-                            icon: Icons.location_on_outlined,
-                            text: user.ubicacion!),
-                      const SizedBox(height: 12),
-                      
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _ProfileStatBox(
-                              value: user.reservasRealizadas
-                                  .toString(),
-                              label: 'Reservas realizadas',
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _ProfileStatBox(
-                              value: user.fincasCount.toString(),
-                              label: 'Mis fincas',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                
-                _SectionHeader(title: 'Mi Cuenta'),
-                const SizedBox(height: 8),
-                _MenuCard(items: [
-                  _MenuItem(
-                    icon: Icons.person_outline,
-                    label: 'Editar perfil',
-                    onTap: () => _showEditarPerfil(context, user),
-                  ),
-                  _MenuItem(
-                    icon: Icons.rate_review_outlined,
-                    label: 'Mis reseñas',
-                    badge: user.valoracionesCount > 0
-                        ? user.valoracionesCount.toString()
-                        : null,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const MisResenasPage()),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 20),
-
-                
-                _SectionHeader(title: 'Mi Finca'),
-                const SizedBox(height: 8),
-                _MenuCard(items: [
-                  _MenuItem(
-                    icon: Icons.notifications_outlined,
-                    label: 'Gestionar mis fincas',
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const MisFincasPage(),
-                        ),
-                      );
-                    },
-                  ),
-                ]),
-                const SizedBox(height: 24),
-
-                
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      context
-                          .read<AuthBloc>()
-                          .add(const AuthLogoutRequested());
-                    },
-                    icon: const Icon(Icons.logout,
-                        color: Colors.red),
-                    label: const Text(
-                      'Cerrar sesión',
-                      style: TextStyle(
-                          color: Colors.red,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Colors.red),
-                      padding:
-                          const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-              ]),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showEditarPerfil(BuildContext context, UserModel user) {
-    final bloc = context.read<PerfilBloc>();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => BlocProvider.value(
-        value: bloc,
-        child: _EditarPerfilSheet(user: user),
-      ),
-    );
-  }
-
-  String _formatMonth(DateTime d) {
-    const months = [
-      '', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-    ];
-    return '${months[d.month]} ${d.year}';
-  }
-}
-
-class _ContactRow extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _ContactRow({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: const Color(0xFF1e5a3a)),
-          const SizedBox(width: 10),
-          Text(text,
-              style: const TextStyle(fontSize: 14, color: Colors.black87)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProfileStatBox extends StatelessWidget {
-  final String value;
-  final String label;
-  const _ProfileStatBox(
-      {required this.value, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1e5a3a),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Text(value,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text(label,
-              style: const TextStyle(
-                  color: Color(0xFFB9F6CA), fontSize: 12),
-              textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  const _SectionHeader({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(title,
-        style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: Colors.black54));
-  }
-}
-
-class _MenuCard extends StatelessWidget {
-  final List<_MenuItem> items;
-  const _MenuCard({required this.items});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: items.asMap().entries.map((e) {
-          final isLast = e.key == items.length - 1;
-          return Column(
+    final reservas = contar(user.reservasRealizadas, 'reserva');
+    final resenas = contar(user.valoracionesCount, 'reseña');
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(margen, 18, margen, 32),
             children: [
-              InkWell(
-                onTap: e.value.onTap,
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 14),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F5E9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(e.value.icon,
-                            size: 20,
-                            color: const Color(0xFF1e5a3a)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(e.value.label,
-                            style: const TextStyle(fontSize: 15)),
-                      ),
-                      if (e.value.badge != null)
-                        Container(
-                          margin: const EdgeInsets.only(right: 8),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1e5a3a),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            e.value.badge!,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      const Icon(Icons.chevron_right,
-                          color: Colors.grey, size: 20),
-                    ],
-                  ),
+              Text(user.nombreCompleto, style: Textos.pantalla),
+              const SizedBox(height: 6),
+              Text('$reservas y $resenas desde ${user.fechaRegistro.year}',
+                  style: Textos.suave.copyWith(fontSize: 16)),
+              const SizedBox(height: 22),
+              Linea(icono: Iconos.correo, texto: user.email),
+              if (user.telefono != null) Linea(icono: Iconos.telefono, texto: user.telefono!),
+              if (user.ubicacion != null) Linea(icono: Iconos.lugar, texto: user.ubicacion!),
+              const Divider(),
+              const SizedBox(height: 28),
+              Linea(
+                icono: Iconos.editar,
+                texto: 'Editar mis datos',
+                alPulsar: () => _editar(context, user),
+              ),
+              Linea(
+                icono: Iconos.finca,
+                texto: 'Mis fincas',
+                detalle: user.fincasCount == 0
+                    ? 'Publica la tuya y recibe reservas'
+                    : contar(user.fincasCount, 'publicada'),
+                alPulsar: () => _abrir(context, const MisFincasPage()),
+              ),
+              Linea(
+                icono: Iconos.estrella,
+                texto: 'Mis reseñas',
+                alPulsar: () => _abrir(context, const MisResenasPage()),
+              ),
+              Linea(
+                icono: Iconos.privacidad,
+                texto: 'Condiciones de uso',
+                alPulsar: () => abrirWeb(context, '/condiciones'),
+              ),
+              Linea(
+                icono: Iconos.privacidad,
+                texto: 'Política de privacidad',
+                alPulsar: () => abrirWeb(context, '/privacidad'),
+              ),
+              Linea(
+                icono: Iconos.autoria,
+                texto: 'Autores de las fotos y los mapas',
+                alPulsar: () => _abrir(context, const CreditosPage()),
+              ),
+              const Divider(),
+              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => context.read<AuthBloc>().add(const AuthLogoutRequested()),
+                  icon: const Icon(Iconos.salir, size: 19),
+                  label: const Text('Cerrar sesión'),
                 ),
               ),
-              if (!isLast)
-                const Divider(height: 1, indent: 64),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Paleta.rojo),
+                  onPressed: () => abrirHoja<void>(context, const _BorrarCuentaSheet()),
+                  child: const Text('Borrar mi cuenta'),
+                ),
+              ),
             ],
-          );
-        }).toList(),
+          ),
+        ),
       ),
     );
   }
-}
 
-class _MenuItem {
-  final IconData icon;
-  final String label;
-  final String? badge;
-  final VoidCallback onTap;
-  const _MenuItem(
-      {required this.icon,
-      required this.label,
-      this.badge,
-      required this.onTap});
+  /// Al volver se piden los datos otra vez: puede haber fincas o reseñas nuevas.
+  Future<void> _abrir(BuildContext context, Widget pagina) async {
+    final bloc = context.read<PerfilBloc>();
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
+    if (!bloc.isClosed) bloc.add(const PerfilLoadRequested());
+  }
+
+  void _editar(BuildContext context, UserModel user) => abrirHoja<void>(
+        context,
+        BlocProvider.value(
+          value: context.read<PerfilBloc>(),
+          child: _EditarPerfilSheet(user: user),
+        ),
+      );
 }
 
 class _EditarPerfilSheet extends StatefulWidget {
@@ -471,6 +175,7 @@ class _EditarPerfilSheetState extends State<_EditarPerfilSheet> {
   late final TextEditingController _apellidosCtrl;
   late final TextEditingController _telefonoCtrl;
   late final TextEditingController _ubicacionCtrl;
+  late final _comercialCtrl = TextEditingController(text: widget.user.nombreComercial ?? '');
   bool _loading = false;
   String? _error;
 
@@ -489,6 +194,7 @@ class _EditarPerfilSheetState extends State<_EditarPerfilSheet> {
     _apellidosCtrl.dispose();
     _telefonoCtrl.dispose();
     _ubicacionCtrl.dispose();
+    _comercialCtrl.dispose();
     super.dispose();
   }
 
@@ -505,134 +211,86 @@ class _EditarPerfilSheetState extends State<_EditarPerfilSheet> {
         apellidos: _apellidosCtrl.text.trim().isNotEmpty ? _apellidosCtrl.text.trim() : null,
         telefono:  _telefonoCtrl.text.trim().isNotEmpty  ? _telefonoCtrl.text.trim()  : null,
         ubicacion: _ubicacionCtrl.text.trim().isNotEmpty ? _ubicacionCtrl.text.trim() : null,
+        nombreComercial: widget.user.fincasCount > 0 ? _comercialCtrl.text.trim() : null,
       );
       if (mounted) {
         context.read<PerfilBloc>().add(const PerfilLoadRequested());
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Perfil actualizado correctamente'),
-            backgroundColor: Color(0xFF1e5a3a),
-          ),
-        );
+        avisar(context, 'Perfil actualizado');
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() { _error = e.toString(); _loading = false; });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      padding: EdgeInsets.fromLTRB(20, 16, 20, bottom + 24),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40, height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text('Editar perfil',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 20),
-            _Field(label: 'Nombre *', controller: _nombreCtrl),
-            const SizedBox(height: 14),
-            _Field(label: 'Apellidos', controller: _apellidosCtrl),
-            const SizedBox(height: 14),
-            _Field(label: 'Teléfono', controller: _telefonoCtrl,
-                keyboard: TextInputType.phone),
-            const SizedBox(height: 14),
-            _Field(label: 'Ubicación / Ciudad', controller: _ubicacionCtrl),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(_error!,
-                  style: const TextStyle(color: Colors.red, fontSize: 13)),
-            ],
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _loading ? null : _guardar,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1e5a3a),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: _loading
-                    ? const SizedBox(
-                        height: 20, width: 20,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
-                    : const Text('Guardar cambios',
-                        style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
-              ),
-            ),
-          ],
+    return HojaInferior(
+      titulo: 'Editar mis datos',
+      children: [
+        CampoTexto(etiqueta: 'Nombre', controller: _nombreCtrl),
+        CampoTexto(etiqueta: 'Apellidos', controller: _apellidosCtrl),
+        CampoTexto(
+          etiqueta: 'Teléfono',
+          controller: _telefonoCtrl,
+          teclado: TextInputType.phone,
         ),
-      ),
+        CampoTexto(etiqueta: 'Ciudad', controller: _ubicacionCtrl),
+        if (widget.user.fincasCount > 0)
+          CampoTexto(etiqueta: 'Nombre comercial, el que ven tus clientes', controller: _comercialCtrl),
+        if (_error != null) ...[
+          Text(_error!, style: Textos.error),
+          const SizedBox(height: 12),
+        ],
+        BotonEnviar(texto: 'Guardar cambios', cargando: _loading, onTap: _guardar),
+      ],
     );
   }
 }
 
-class _Field extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final TextInputType keyboard;
-  const _Field({
-    required this.label,
-    required this.controller,
-    this.keyboard = TextInputType.text,
-  });
+class _BorrarCuentaSheet extends StatefulWidget {
+  const _BorrarCuentaSheet();
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label,
-            style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Colors.black54)),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          keyboardType: keyboard,
-          decoration: InputDecoration(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:
-                  const BorderSide(color: Color(0xFF1e5a3a), width: 2),
-            ),
-          ),
-        ),
-      ],
-    );
+  State<_BorrarCuentaSheet> createState() => _BorrarCuentaSheetState();
+}
+
+class _BorrarCuentaSheetState extends State<_BorrarCuentaSheet> {
+  final _clave = TextEditingController();
+  bool _borrando = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _clave.dispose();
+    super.dispose();
   }
+
+  Future<void> _borrar() async {
+    if (_clave.text.isEmpty) {
+      setState(() => _error = 'Escribe tu contraseña.');
+      return;
+    }
+    setState(() { _borrando = true; _error = null; });
+    final auth = context.read<AuthBloc>();
+    try {
+      await AuthRepository().borrarCuenta(_clave.text);
+      auth.add(const AuthForceLogout());
+    } catch (e) {
+      if (mounted) setState(() { _borrando = false; _error = e.toString(); });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => HojaInferior(
+        titulo: 'Borrar mi cuenta',
+        subtitulo: 'Se borran tus datos personales, se cancelan tus reservas pendientes y se retiran tus fincas. '
+            'No se puede deshacer.',
+        children: [
+          CampoClave(etiqueta: 'Contraseña', controller: _clave, validator: (_) => null),
+          if (_error != null) ...[Text(_error!, style: Textos.error), const SizedBox(height: 12)],
+          BotonRojo(texto: _borrando ? 'Borrando…' : 'Borrar mi cuenta', onTap: _borrando ? null : _borrar),
+        ],
+      );
 }

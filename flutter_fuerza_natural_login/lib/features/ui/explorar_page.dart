@@ -1,763 +1,436 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
+import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/iconos.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/explorar/explorar_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/detalle_finca_page.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/acceso.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/widgets/app_error_widget.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/comunes.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/mapa.dart';
 
-class ExplorarPage extends StatelessWidget {
+class ExplorarPage extends StatefulWidget {
   const ExplorarPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    
-    return const _ExplorarView();
-  }
+  State<ExplorarPage> createState() => _ExplorarPageState();
 }
 
-class _ExplorarView extends StatefulWidget {
-  const _ExplorarView();
-
-  @override
-  State<_ExplorarView> createState() => _ExplorarViewState();
-}
-
-class _ExplorarViewState extends State<_ExplorarView> {
-  final _searchController = TextEditingController();
+class _ExplorarPageState extends State<ExplorarPage> {
+  final _buscador = TextEditingController();
+  bool _enMapa = false;
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _buscador.dispose();
     super.dispose();
   }
 
+  void _filtrar(Filtros Function(Filtros) cambiar) =>
+      context.read<ExplorarBloc>().add(ExplorarFiltrosChanged(cambiar));
+
+  void _quitarFiltros() {
+    _buscador.clear();
+    _filtrar((_) => const Filtros());
+  }
+
+  Future<void> _recargar() {
+    final bloc = context.read<ExplorarBloc>()..add(const ExplorarLoadRequested());
+    return bloc.stream.firstWhere((s) => s is! ExplorarLoading);
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: BlocBuilder<ExplorarBloc, ExplorarState>(
-        builder: (context, state) {
-          return RefreshIndicator(
-            color: const Color(0xFF1e5a3a),
-            onRefresh: () async {
-              context.read<ExplorarBloc>().add(const ExplorarLoadRequested());
-              
-              await context.read<ExplorarBloc>().stream.firstWhere(
-                    (s) => s is! ExplorarLoading,
-                  );
-            },
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                _buildHeader(context),
-                if (state is ExplorarLoading)
-                  const SliverFillRemaining(
-                    child: Center(
-                      child: CircularProgressIndicator(color: Color(0xFF1e5a3a)),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          body: BlocBuilder<ExplorarBloc, ExplorarState>(
+            builder: (context, state) => SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  _cabecera(state is ExplorarLoaded ? state.filtros : const Filtros()),
+                  Expanded(
+                    child: switch (state) {
+                      ExplorarLoaded() => _contenido(state),
+                      ExplorarError(:final mensaje) => AppErrorWidget(
+                          mensaje: mensaje,
+                          onRetry: () =>
+                              context.read<ExplorarBloc>().add(const ExplorarLoadRequested()),
+                        ),
+                      _ => const Cargando(),
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+          floatingActionButton: BlocBuilder<ExplorarBloc, ExplorarState>(
+            builder: (_, state) => state is ExplorarLoaded && state.mostradas.isNotEmpty && !_enMapa
+                ? ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Paleta.tinta,
+                      minimumSize: const Size(0, 48),
                     ),
+                    onPressed: () => setState(() => _enMapa = true),
+                    icon: const Icon(Iconos.mapa, size: 20),
+                    label: const Text('Ver en el mapa'),
                   )
-                else if (state is ExplorarLoaded)
-                  ..._buildContent(context, state)
-                else if (state is ExplorarError)
-                  SliverAppError(
-                    mensaje: state.mensaje,
-                    onRetry: () => context
-                        .read<ExplorarBloc>()
-                        .add(const ExplorarLoadRequested()),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Container(
-        color: const Color(0xFF1e5a3a),
-        padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 16,
-          left: 20,
-          right: 20,
-          bottom: 20,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Fuerza Natural',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Explora las mejores fincas de caza',
-              style: TextStyle(color: Color(0xFFB9F6CA), fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-            _buildSearchBar(context),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchBar(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 12),
-          const Icon(Icons.search, color: Colors.grey),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _searchController,
-              onChanged: (v) => context
-                  .read<ExplorarBloc>()
-                  .add(ExplorarSearchChanged(v)),
-              decoration: const InputDecoration(
-                hintText: 'Buscar fincas, ubicaciones, especies...',
-                hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-          ),
-          
-          BlocBuilder<ExplorarBloc, ExplorarState>(
-            builder: (context, state) {
-              final hayFiltros =
-                  state is ExplorarLoaded && state.hayFiltros;
-              return GestureDetector(
-                onTap: () => _showFiltros(context, state),
-                child: Container(
-                  margin: const EdgeInsets.all(6),
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: hayFiltros
-                        ? const Color(0xFFE8F5E9)
-                        : const Color(0xFF1e5a3a),
-                    borderRadius: BorderRadius.circular(8),
-                    border: hayFiltros
-                        ? Border.all(color: const Color(0xFF1e5a3a), width: 2)
-                        : null,
-                  ),
-                  child: Icon(
-                    Icons.tune,
-                    color: hayFiltros
-                        ? const Color(0xFF1e5a3a)
-                        : Colors.white,
-                    size: 20,
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showFiltros(BuildContext context, ExplorarState state) {
-    final loaded = state is ExplorarLoaded ? state : null;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => BlocProvider.value(
-        value: context.read<ExplorarBloc>(),
-        child: _FiltrosSheet(
-          initialProvincia: loaded?.filtroProvincias ?? '',
-          initialMaxPrecio: loaded?.filtroMaxPrecio ?? 2000,
-          initialMinSuperficie: loaded?.filtroMinSuperficie ?? 0,
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _buildContent(BuildContext context, ExplorarLoaded state) {
-    final fincas = state.mostradas;
-
-    return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Fincas disponibles',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              Text(
-                '${fincas.length} fincas',
-                style: const TextStyle(color: Color(0xFF1e5a3a), fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-      ),
-      if (fincas.isEmpty)
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.search_off, color: Colors.grey.shade300, size: 56),
-                const SizedBox(height: 12),
-                Text(
-                  state.enBusqueda
-                      ? state.hayFiltros && state.searchQuery.isEmpty
-                          ? 'No hay fincas que coincidan con los filtros'
-                          : 'No hay fincas que coincidan con la búsqueda'
-                      : 'No hay fincas disponibles',
-                  style: TextStyle(color: Colors.grey.shade500, fontSize: 14),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        )
-      else
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (_, i) => _FincaCardVertical(finca: fincas[i]),
-              childCount: fincas.length,
-            ),
-          ),
-        ),
-    ];
-  }
-}
-
-class _FincaCardVertical extends StatelessWidget {
-  final FincaModel finca;
-
-  const _FincaCardVertical({required this.finca});
-
-  static const List<Color> _imgColors = [
-    Color(0xFF5D8A5E),
-    Color(0xFF4A6741),
-    Color(0xFF7B9E7D),
-    Color(0xFF3B5E3D),
-  ];
-
-  Color get _imgColor {
-    final idx = int.tryParse(finca.id.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    return _imgColors[idx % _imgColors.length];
-  }
-
-  static Widget _imgPlaceholder(Color color) => Container(
-        color: color,
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.landscape, size: 52,
-                  color: Colors.white.withValues(alpha: 0.4)),
-              const SizedBox(height: 4),
-              Text('Sin foto',
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.6))),
-            ],
+                : const SizedBox.shrink(),
           ),
         ),
       );
 
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DetalleFincaPage(finca: finca),
-        ),
-      ),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+  Widget _cabecera(Filtros filtros) {
+    OutlineInputBorder borde(Color color, [double ancho = 1]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: BorderSide(color: color, width: ancho),
+        );
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(margen, 12, margen, 4),
+          child: TextField(
+            controller: _buscador,
+            textInputAction: TextInputAction.search,
+            onChanged: (v) => _filtrar((f) => f.conTexto(v)),
+            decoration: InputDecoration(
+              hintText: 'Finca, provincia o especie',
+              prefixIcon: const Padding(
+                padding: EdgeInsets.only(left: 6),
+                child: Icon(Iconos.buscar, size: 21, color: Paleta.tinta),
+              ),
+              enabledBorder: borde(Paleta.borde),
+              focusedBorder: borde(Paleta.tinta, 2),
+              suffixIcon: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: IconButton(
+                  tooltip: filtros.hayHoja ? 'Filtros, hay alguno puesto' : 'Filtros',
+                  onPressed: () => abrirHoja(
+                    context,
+                    _HojaFiltros(filtros: filtros, alAplicar: _filtrar),
+                  ),
+                  icon: Badge(
+                    isLabelVisible: filtros.hayHoja,
+                    backgroundColor: Paleta.naranja,
+                    smallSize: 9,
+                    child: const Icon(Iconos.filtros, size: 22, color: Paleta.tinta),
+                  ),
+                ),
+              ),
             ),
-          ],
+          ),
         ),
+        SizedBox(
+          width: double.infinity,
+          child: Pestanas<TipoReserva?>(
+            opciones: const [
+              (null, 'Todas'),
+              (TipoReserva.monteria, 'Montería'),
+              (TipoReserva.rececho, 'Rececho'),
+              (TipoReserva.visita, 'Visitas'),
+            ],
+            elegida: filtros.tipo,
+            alElegir: (tipo) => _filtrar((f) => f.conTipo(tipo)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _contenido(ExplorarLoaded state) {
+    final fincas = state.mostradas;
+    if (fincas.isEmpty) {
+      return Center(
+        child: state.filtros.hay
+            ? Vacio(
+                texto: 'Ninguna finca coincide con lo que buscas.',
+                accion: OutlinedButton(
+                  onPressed: _quitarFiltros,
+                  child: const Text('Quitar los filtros'),
+                ),
+              )
+            : const Vacio(
+                texto: 'Todavía no hay fincas para reservar.\nLas tuyas están en Perfil, en Mis fincas.',
+              ),
+      );
+    }
+    if (_enMapa) {
+      return _MapaFincas(
+        // Al cambiar los resultados el mapa se vuelve a encuadrar.
+        key: ValueKey(fincas.map((f) => f.id).join(',')),
+        fincas: fincas,
+        alVolver: () => setState(() => _enMapa = false),
+      );
+    }
+    return RefreshIndicator(
+      color: Paleta.tinta,
+      onRefresh: _recargar,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(margen, 18, margen, 90),
+        itemCount: fincas.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 28),
+        itemBuilder: (_, i) => _FilaFinca(finca: fincas[i]),
+      ),
+    );
+  }
+}
+
+void _abrir(BuildContext context, FincaModel finca) => Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => DetalleFincaPage(finca: finca)),
+    );
+
+class _FilaFinca extends StatelessWidget {
+  final FincaModel finca;
+  const _FilaFinca({required this.finca});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _abrir(context, finca),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            
-            ClipRRect(
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(16)),
-              child: Stack(
-                children: [
-                  SizedBox(
-                    height: 180,
-                    width: double.infinity,
-                    child: finca.imageUrl != null && finca.imageUrl!.isNotEmpty
-                        ? Image.network(
-                            finca.imageUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                _imgPlaceholder(_imgColor),
-                            loadingBuilder: (_, child, progress) =>
-                                progress == null
-                                    ? child
-                                    : _imgPlaceholder(_imgColor),
-                          )
-                        : _imgPlaceholder(_imgColor),
-                  ),
-                  if (finca.destacada)
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.orange,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.star, color: Colors.white, size: 14),
-                            SizedBox(width: 4),
-                            Text(
-                              'Destacada',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  
-                  Positioned(
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.black.withValues(alpha: 0.7),
-                          ],
-                        ),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(14, 24, 14, 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            finca.nombre,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              const Icon(Icons.location_on,
-                                  color: Colors.white70, size: 14),
-                              const SizedBox(width: 4),
-                              Text(
-                                finca.ubicacion,
-                                style: const TextStyle(
-                                    color: Colors.white70, fontSize: 12),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+            AspectRatio(
+              aspectRatio: 4 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: FotoFinca(url: finca.imageUrl),
               ),
             ),
-
-            
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1e5a3a),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.star,
-                                color: Colors.white, size: 14),
-                            const SizedBox(width: 4),
-                            Text(
-                              finca.valoracion.toStringAsFixed(1),
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '(${finca.numeroResenas} reseñas)',
-                        style:
-                            const TextStyle(color: Colors.grey, fontSize: 12),
-                      ),
-                      const Spacer(),
-                      RichText(
-                        text: TextSpan(
-                          children: [
-                            TextSpan(
-                              text:
-                                  '€${finca.precioDia.toStringAsFixed(0)}',
-                              style: const TextStyle(
-                                color: Color(0xFF1e5a3a),
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        textAlign: TextAlign.right,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  const Divider(height: 1),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(Icons.crop_free,
-                          size: 14, color: Colors.black54),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${finca.superficie.toStringAsFixed(0)} hectáreas',
-                        style: const TextStyle(
-                            fontSize: 12, color: Colors.black54),
-                      ),
-                      const SizedBox(width: 8),
-                      const Text('•',
-                          style: TextStyle(color: Colors.black38)),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.pets, size: 14, color: Colors.black54),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${finca.especies.length} especies',
-                        style: const TextStyle(
-                            fontSize: 12, color: Colors.black54),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: finca.especies
-                        .take(3)
-                        .map((e) => _EspecieChip(label: e))
-                        .toList(),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: GestureDetector(
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DetalleFincaPage(finca: finca),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Ver detalles',
-                            style: TextStyle(
-                              color: Color(0xFF1e5a3a),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          SizedBox(width: 4),
-                          Icon(Icons.chevron_right,
-                              color: Color(0xFF1e5a3a), size: 18),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const SizedBox(height: 12),
+            _Datos(finca: finca, conEspecies: true),
           ],
         ),
-      ),
-    );
-  }
+      );
 }
 
-class _EspecieChip extends StatelessWidget {
-  final String label;
-  const _EspecieChip({required this.label});
+class _Datos extends StatelessWidget {
+  final FincaModel finca;
+  final bool conEspecies;
+  const _Datos({required this.finca, this.conEspecies = false});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(finca.nombre, style: Textos.fuerte.copyWith(fontSize: 17))),
+              if (finca.numeroResenas > 0) ...[
+                const SizedBox(width: 12),
+                Nota(media: finca.valoracion, cuantas: finca.numeroResenas),
+              ],
+            ],
+          ),
+          Text(
+            [
+              finca.provincia,
+              if (conEspecies && finca.especies.isNotEmpty) enumerar(finca.especies),
+            ].join('. '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Textos.suave,
+          ),
+          Text.rich(TextSpan(children: [
+            TextSpan(text: euros(finca.precioDia), style: Textos.fuerte),
+            const TextSpan(text: ' por persona'),
+          ])),
+        ],
+      );
+}
+
+class _MapaFincas extends StatefulWidget {
+  final List<FincaModel> fincas;
+  final VoidCallback alVolver;
+  const _MapaFincas({super.key, required this.fincas, required this.alVolver});
+
+  @override
+  State<_MapaFincas> createState() => _MapaFincasState();
+}
+
+class _MapaFincasState extends State<_MapaFincas> {
+  late FincaModel? _elegida = _situadas.firstOrNull;
+
+  List<FincaModel> get _situadas => widget.fincas.where((f) => f.punto != null).toList();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFE8F5E9),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF81C784)),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Color(0xFF1e5a3a),
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
+    final situadas = _situadas;
+    final sinSituar = widget.fincas.length - situadas.length;
+    // La elegida se pinta la última para que quede por encima de sus vecinas.
+    final orden = [...situadas.where((f) => f != _elegida), ?_elegida];
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Mapa(
+            puntos: [for (final f in situadas) f.punto!],
+            margenes: const EdgeInsets.fromLTRB(56, 70, 56, 210),
+            marcas: [
+              for (final f in orden)
+                marca(
+                  f.punto!,
+                  euros(f.precioDia),
+                  leer: '${f.nombre}, ${euros(f.precioDia)}',
+                  elegida: f == _elegida,
+                  alPulsar: () => setState(() => _elegida = f),
+                ),
+            ],
+          ),
         ),
-      ),
+        Positioned(
+          left: 12,
+          right: 12,
+          bottom: 12,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Paleta.tinta,
+                    minimumSize: const Size(0, 48),
+                  ),
+                  onPressed: widget.alVolver,
+                  icon: const Icon(Iconos.lista, size: 20),
+                  label: const Text('Ver la lista'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_elegida case final finca?)
+                Material(
+                  color: Colors.white,
+                  elevation: 3,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _abrir(context, finca),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 112, height: 104, child: FotoFinca(url: finca.imageUrl)),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: _Datos(finca: finca),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (sinSituar > 0)
+                Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  color: Colors.white,
+                  child: Text(
+                    '${contar(sinSituar, 'finca')} sin situar en el mapa: '
+                    '${sinSituar == 1 ? 'está' : 'están'} en la lista.',
+                    style: Textos.suave,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _FiltrosSheet extends StatefulWidget {
-  final String initialProvincia;
-  final double initialMaxPrecio;
-  final double initialMinSuperficie;
-
-  const _FiltrosSheet({
-    required this.initialProvincia,
-    required this.initialMaxPrecio,
-    required this.initialMinSuperficie,
-  });
+class _HojaFiltros extends StatefulWidget {
+  final Filtros filtros;
+  final void Function(Filtros Function(Filtros)) alAplicar;
+  const _HojaFiltros({required this.filtros, required this.alAplicar});
 
   @override
-  State<_FiltrosSheet> createState() => _FiltrosSheetState();
+  State<_HojaFiltros> createState() => _HojaFiltrosState();
 }
 
-class _FiltrosSheetState extends State<_FiltrosSheet> {
-  late final TextEditingController _provinciaCtrl;
-  late double _maxPrecio;
-  late double _minSuperficie;
+class _HojaFiltrosState extends State<_HojaFiltros> {
+  static const _precioTope = 2000.0;
+  static const _superficieTope = 1500.0;
 
-  static const double _maxPrecioLimit = 2000;
-  static const double _maxSuperficieLimit = 1500;
-
-  @override
-  void initState() {
-    super.initState();
-    _provinciaCtrl = TextEditingController(text: widget.initialProvincia);
-    _maxPrecio = widget.initialMaxPrecio.clamp(0, _maxPrecioLimit).toDouble();
-    _minSuperficie =
-        widget.initialMinSuperficie.clamp(0, _maxSuperficieLimit).toDouble();
-  }
+  late final _provincia = TextEditingController(text: widget.filtros.provincia);
+  late double _precio = widget.filtros.maxPrecio ?? _precioTope;
+  late double _superficie = widget.filtros.minSuperficie ?? 0;
 
   @override
   void dispose() {
-    _provinciaCtrl.dispose();
+    _provincia.dispose();
     super.dispose();
   }
 
-  void _aplicar() {
-    final p = _provinciaCtrl.text.trim();
-    context.read<ExplorarBloc>().add(
-          ExplorarFiltrosChanged(
-            provincia: p.isEmpty ? null : p,
-            maxPrecio: _maxPrecio >= _maxPrecioLimit ? null : _maxPrecio,
-            minSuperficie: _minSuperficie <= 0 ? null : _minSuperficie,
-          ),
-        );
-    Navigator.pop(context);
-  }
-
-  void _limpiar() {
-    context.read<ExplorarBloc>().add(const ExplorarFiltrosChanged());
+  void _aplicar(Filtros Function(Filtros) cambiar) {
+    widget.alAplicar(cambiar);
     Navigator.pop(context);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => HojaInferior(
+        titulo: 'Filtros',
+        children: [
+          CampoTexto(etiqueta: 'Provincia o comunidad', controller: _provincia),
+          _ajuste(
+            'Precio máximo',
+            _precio >= _precioTope ? 'Sin límite' : euros(_precio),
+            Slider(
+              value: _precio,
+              max: _precioTope,
+              divisions: 40,
+              label: euros(_precio),
+              onChanged: (v) => setState(() => _precio = v),
+            ),
+          ),
+          _ajuste(
+            'Superficie mínima',
+            _superficie <= 0 ? 'Cualquiera' : '${decimal(_superficie)} ha',
+            Slider(
+              value: _superficie,
+              max: _superficieTope,
+              divisions: 30,
+              label: '${decimal(_superficie)} ha',
+              onChanged: (v) => setState(() => _superficie = v),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
             children: [
-              
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+              TextButton(
+                onPressed: () => _aplicar((f) => f.conHoja()),
+                child: const Text('Quitar filtros'),
               ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Filtros',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold)),
-                  TextButton(
-                    onPressed: _limpiar,
-                    child: const Text('Limpiar',
-                        style: TextStyle(color: Color(0xFF1e5a3a))),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              
-              const Text('Provincia',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 14)),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _provinciaCtrl,
-                decoration: InputDecoration(
-                  hintText: 'Ej: Sevilla, Córdoba...',
-                  hintStyle: const TextStyle(color: Colors.grey),
-                  prefixIcon: const Icon(Icons.location_on_outlined,
-                      color: Color(0xFF1e5a3a)),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: Color(0xFF1e5a3a)),
-                  ),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Precio máximo',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 14)),
-                  Text(
-                    _maxPrecio >= _maxPrecioLimit
-                        ? 'Sin límite'
-                        : '€${_maxPrecio.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                        color: Color(0xFF1e5a3a),
-                        fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-              Slider(
-                value: _maxPrecio,
-                min: 0,
-                max: _maxPrecioLimit,
-                divisions: 40,
-                activeColor: const Color(0xFF1e5a3a),
-                inactiveColor: const Color(0xFFB9F6CA),
-                onChanged: (v) => setState(() => _maxPrecio = v),
-              ),
-              const SizedBox(height: 12),
-
-              
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Superficie mínima',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 14)),
-                  Text(
-                    _minSuperficie <= 0
-                        ? 'Sin mínimo'
-                        : '${_minSuperficie.toStringAsFixed(0)} ha',
-                    style: const TextStyle(
-                        color: Color(0xFF1e5a3a),
-                        fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-              Slider(
-                value: _minSuperficie,
-                min: 0,
-                max: _maxSuperficieLimit,
-                divisions: 50,
-                activeColor: const Color(0xFF1e5a3a),
-                inactiveColor: const Color(0xFFB9F6CA),
-                onChanged: (v) => setState(() => _minSuperficie = v),
-              ),
-              const SizedBox(height: 20),
-
-              
-              SizedBox(
-                width: double.infinity,
+              const SizedBox(width: 12),
+              Expanded(
                 child: ElevatedButton(
-                  onPressed: _aplicar,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1e5a3a),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Aplicar filtros',
-                      style: TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w600)),
+                  onPressed: () => _aplicar((f) => f.conHoja(
+                        provincia: _provincia.text.trim(),
+                        maxPrecio: _precio >= _precioTope ? null : _precio,
+                        minSuperficie: _superficie <= 0 ? null : _superficie,
+                      )),
+                  child: const Text('Aplicar'),
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
+        ],
+      );
+
+  Widget _ajuste(String titulo, String valor, Widget control) => Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(titulo, style: Textos.fuerte)),
+              Text(valor),
+            ],
+          ),
+          control,
+        ],
+      );
 }

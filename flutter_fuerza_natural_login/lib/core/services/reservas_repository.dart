@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_fuerza_natural_login/core/config/api_config.dart';
+import 'package:flutter_fuerza_natural_login/core/models/asistente_model.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
 import 'package:flutter_fuerza_natural_login/core/services/api_service.dart';
+import 'package:flutter_fuerza_natural_login/core/services/errores.dart';
 
 class ReservasRepository {
   final _api = ApiService();
@@ -25,7 +27,7 @@ class ReservasRepository {
       final list = _extractList(response.data);
       return list.map((e) => ReservaModel.fromJson(e as Map<String, dynamic>)).toList();
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       debugPrint('[ReservasRepo] getMisReservas error: $e');
       throw e.toString();
@@ -42,7 +44,7 @@ class ReservasRepository {
           : data as Map<String, dynamic>;
       return ReservaModel.fromJson(map);
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
@@ -70,23 +72,26 @@ class ReservasRepository {
           : data as Map<String, dynamic>;
       return ReservaModel.fromJson(map);
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
   }
 
-  String _parseDioError(DioException e) {
-    debugPrint('[ReservasRepo] DioException ${e.response?.statusCode}: ${e.response?.data}');
-    if (e.response != null) {
-      final data = e.response!.data;
-      if (data is Map && data['message'] != null) return data['message'].toString();
-      if (e.response!.statusCode == 422) {
-        final errors = (data as Map?)?['errors'] as Map?;
-        return errors?.values.first?.first?.toString() ?? 'Error de validación';
-      }
-      if (data is String && data.isNotEmpty) return data;
+  Future<void> cancelar(String id) async {
+    try {
+      await _api.post('${ApiConfig.misReservas}/$id/cancelar');
+    } on DioException catch (e) {
+      throw mensajeError(e);
     }
-    return 'Error de conexión con el servidor (${e.type.name}).';
+  }
+
+  Future<void> guardarAsistentes(String id, List<Asistente> asistentes) async {
+    try {
+      await _api.patch('${ApiConfig.misReservas}/$id/asistentes',
+          data: {'asistentes': [for (final a in asistentes) a.toJson()]});
+    } on DioException catch (e) {
+      throw mensajeError(e);
+    }
   }
 }

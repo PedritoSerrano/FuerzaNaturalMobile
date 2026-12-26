@@ -21,6 +21,12 @@ class AuthUnauthenticated extends AuthState {
   const AuthUnauthenticated();
 }
 
+/// Hay sesión guardada, pero no se ha podido comprobar (sin conexión, servidor caído).
+class AuthSinConexion extends AuthState {
+  final String message;
+  const AuthSinConexion(this.message);
+}
+
 class AuthError extends AuthState {
   final String message;
   const AuthError(this.message);

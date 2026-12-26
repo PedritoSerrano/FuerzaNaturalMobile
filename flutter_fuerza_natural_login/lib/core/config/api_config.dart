@@ -1,8 +1,15 @@
 class ApiConfig {
   
-  static const String baseUrl = 'http://10.0.2.2:8000/api';
+  /// Por defecto apunta al ordenador visto desde el emulador de Android.
+  /// Para otro servidor: flutter run --dart-define=API_URL=https://mi-api.com/api
+  static const String baseUrl =
+      String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:8000/api');
 
   
+  /// La web pública, donde están las condiciones y la política de privacidad.
+  static const String webUrl =
+      String.fromEnvironment('WEB_URL', defaultValue: 'http://10.0.2.2:4200');
+
   static const String login = '/login';
   static const String register = '/register';
   static const String logout = '/logout';
@@ -12,6 +19,7 @@ class ApiConfig {
   
   static const String fincas = '/fincas';
   static String fincaDetalle(String id) => '/fincas/$id';
+  static String fincaJornadas(String id) => '/fincas/$id/jornadas';
   static String fincaResenas(String id) => '/fincas/$id/resenas';
 
   

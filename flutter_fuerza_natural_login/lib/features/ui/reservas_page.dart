@@ -1,582 +1,263 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
 import 'package:flutter_fuerza_natural_login/core/services/auth_repository.dart';
+import 'package:flutter_fuerza_natural_login/core/services/reservas_repository.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/iconos.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/reservas/mis_reservas_bloc.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/quien_viene_sheet.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/acceso.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/widgets/app_error_widget.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/calendario_mes.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/comunes.dart';
 
-class ReservasPage extends StatelessWidget {
+class ReservasPage extends StatefulWidget {
   const ReservasPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    
-    return const _ReservasView();
-  }
+  State<ReservasPage> createState() => _ReservasPageState();
 }
 
-class _ReservasView extends StatelessWidget {
-  const _ReservasView();
+class _ReservasPageState extends State<ReservasPage> {
+  bool _pasadas = false;
+  DateTime? _dia;
+
+  Future<void> _recargar() {
+    final bloc = context.read<MisReservasBloc>()..add(const MisReservasLoadRequested());
+    return bloc.stream.firstWhere((s) => s is! MisReservasLoading);
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: BlocBuilder<MisReservasBloc, MisReservasState>(
-        builder: (context, state) {
-          return RefreshIndicator(
-            color: const Color(0xFF1e5a3a),
-            onRefresh: () async {
-              context.read<MisReservasBloc>().add(
-                const MisReservasLoadRequested(),
-              );
-              
-              await Future.delayed(const Duration(milliseconds: 600));
-            },
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                _buildHeader(context, state),
-                if (state is MisReservasLoading)
-                  const SliverFillRemaining(
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: Color(0xFF1e5a3a),
-                      ),
-                    ),
-                  )
-                else if (state is MisReservasLoaded) ...[
-                  _buildFiltros(context, state),
-                  _buildLista(state),
-                ] else if (state is MisReservasError)
-                  SliverAppError(
-                    mensaje: state.mensaje,
-                    onRetry: () => context.read<MisReservasBloc>().add(
-                      const MisReservasLoadRequested(),
-                    ),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          body: SafeArea(
+            bottom: false,
+            child: BlocBuilder<MisReservasBloc, MisReservasState>(
+              builder: (context, state) => switch (state) {
+                MisReservasLoaded() => RefreshIndicator(
+                    color: Paleta.tinta,
+                    onRefresh: _recargar,
+                    child: _contenido(state),
                   ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context, MisReservasState state) {
-    int activas = 0, completadas = 0;
-    if (state is MisReservasLoaded) {
-      activas = state.totalActivas;
-      completadas = state.totalCompletadas;
-    }
-
-    return SliverToBoxAdapter(
-      child: Container(
-        color: const Color(0xFF1e5a3a),
-        padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 16,
-          left: 20,
-          right: 20,
-          bottom: 20,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Mis Reservas',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Gestiona tus reservas de caza',
-              style: TextStyle(color: Color(0xFFB9F6CA), fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _StatBox(value: activas.toString(), label: 'Activas'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _StatBox(
-                    value: completadas.toString(),
-                    label: 'Completadas',
+                MisReservasError(:final mensaje) => AppErrorWidget(
+                    mensaje: mensaje,
+                    onRetry: () =>
+                        context.read<MisReservasBloc>().add(const MisReservasLoadRequested()),
                   ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFiltros(BuildContext context, MisReservasLoaded state) {
-    final filtros = [
-      ('todas', 'Todas', state.todas.length),
-      ('activas', 'Activas', state.totalActivas),
-      ('pasadas', 'Pasadas', state.totalCompletadas),
-    ];
-
-    return SliverToBoxAdapter(
-      child: Container(
-        color: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: filtros.map((f) {
-            final isSelected = state.filtroActivo == f.$1;
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: GestureDetector(
-                onTap: () => context.read<MisReservasBloc>().add(
-                  MisReservasFiltrarPorEstado(f.$1),
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? const Color(0xFF1e5a3a)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFF1e5a3a)
-                          : Colors.grey.shade300,
-                    ),
-                  ),
-                  child: Text(
-                    '${f.$2} ${f.$3}',
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.black54,
-                      fontSize: 13,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLista(MisReservasLoaded state) {
-    return SliverPadding(
-      padding: const EdgeInsets.all(16),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (_, i) => _ReservaCard(
-            key: ValueKey(state.mostradas[i].id),
-            reserva: state.mostradas[i],
-          ),
-          childCount: state.mostradas.length,
-        ),
-      ),
-    );
-  }
-}
-
-class _StatBox extends StatelessWidget {
-  final String value;
-  final String label;
-  const _StatBox({required this.value, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
+                _ => const Cargando(),
+              },
             ),
           ),
-          Text(
-            label,
-            style: const TextStyle(color: Color(0xFFB9F6CA), fontSize: 13),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReservaCard extends StatefulWidget {
-  final ReservaModel reserva;
-  const _ReservaCard({super.key, required this.reserva});
-
-  @override
-  State<_ReservaCard> createState() => _ReservaCardState();
-}
-
-class _ReservaCardState extends State<_ReservaCard> {
-  late bool _tieneValoracion;
-
-  @override
-  void initState() {
-    super.initState();
-    _tieneValoracion = widget.reserva.tieneValoracion;
-  }
-
-  ReservaModel get reserva => widget.reserva;
-
-  static const List<Color> _colors = [
-    Color(0xFF5D8A5E),
-    Color(0xFF4A6741),
-    Color(0xFF7B9E7D),
-    Color(0xFF3B5E3D),
-  ];
-
-  bool get _puedeResenar => reserva.estado == EstadoReserva.completada;
-
-  Color get _imgColor {
-    final idx =
-        int.tryParse(reserva.fincaId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    return _colors[idx % _colors.length];
-  }
-
-  Color get _estadoColor {
-    switch (reserva.estado) {
-      case EstadoReserva.confirmada:
-        return Colors.green;
-      case EstadoReserva.pendiente:
-        return Colors.orange;
-      case EstadoReserva.completada:
-        return Colors.blueGrey;
-      case EstadoReserva.cancelada:
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  String get _estadoLabel {
-    switch (reserva.estado) {
-      case EstadoReserva.confirmada:
-        return 'Confirmada';
-      case EstadoReserva.pendiente:
-        return 'Pendiente';
-      case EstadoReserva.completada:
-        return 'Completada';
-      case EstadoReserva.cancelada:
-        return 'Cancelada';
-      default:
-        return 'Desconocido';
-    }
-  }
-
-  String _formatDate(DateTime d) => '${d.day} ${_month(d.month)} ${d.year}';
-
-  String _month(int m) {
-    const months = [
-      '',
-      'ene',
-      'feb',
-      'mar',
-      'abr',
-      'may',
-      'jun',
-      'jul',
-      'ago',
-      'sep',
-      'oct',
-      'nov',
-      'dic',
-    ];
-    return months[m];
-  }
-
-  Widget _noPhoto() => Container(
-        width: 80,
-        height: 80,
-        color: _imgColor,
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.image_not_supported_outlined,
-                size: 22, color: Colors.white70),
-            SizedBox(height: 4),
-            Text('Sin foto',
-                style: TextStyle(color: Colors.white70, fontSize: 9)),
-          ],
         ),
       );
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          
+  Widget _contenido(MisReservasLoaded state) {
+    final todas = [...state.proximas, ...state.pasadas];
+    final marcas = <DateTime, Set<TipoReserva?>>{};
+    for (final r in todas) {
+      if (r.estado == EstadoReserva.cancelada) continue;
+      marcas.putIfAbsent(DateUtils.dateOnly(r.fechaInicio), () => {}).add(r.tipoReserva);
+    }
+    final dia = _dia;
+    final mostradas = dia != null
+        ? todas.where((r) => DateUtils.isSameDay(r.fechaInicio, dia)).toList()
+        : (_pasadas ? state.pasadas : state.proximas);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(top: 18, bottom: 28),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: margen),
+          child: Text('Reservas', style: Textos.pantalla),
+        ),
+        if (todas.isEmpty)
+          const Vacio(texto: 'Aún no has reservado ninguna jornada.\nBusca una finca en Explorar.')
+        else ...[
           Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(margen, 14, margen, 18),
+            child: CalendarioMes(
+              marcas: marcas,
+              elegido: dia,
+              mesInicial: state.proximas.firstOrNull?.fechaInicio,
+              sePuede: marcas.containsKey,
+              alElegir: (d) => setState(() => _dia = d == _dia ? null : d),
+            ),
+          ),
+          if (dia != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(margen, 0, margen - 12, 0),
+              child: Row(
+                children: [
+                  Expanded(child: Text(mayuscula(fechaLarga(dia)), style: Textos.seccion)),
+                  TextButton(
+                    onPressed: () => setState(() => _dia = null),
+                    child: const Text('Ver todas'),
+                  ),
+                ],
+              ),
+            )
+          else
+            Pestanas<bool>(
+              opciones: [
+                (false, 'Próximas ${state.proximas.length}'),
+                (true, 'Pasadas ${state.pasadas.length}'),
+              ],
+              elegida: _pasadas,
+              alElegir: (v) => setState(() => _pasadas = v),
+            ),
+          if (mostradas.isEmpty)
+            Vacio(texto: _pasadas ? 'Aquí verás las jornadas terminadas.' : 'No tienes jornadas pendientes.')
+          else
+            for (final r in mostradas) _FilaReserva(key: ValueKey(r.id), reserva: r),
+        ],
+      ],
+    );
+  }
+}
+
+class _FilaReserva extends StatelessWidget {
+  final ReservaModel reserva;
+  const _FilaReserva({super.key, required this.reserva});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: margen),
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Paleta.linea))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                
-                Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: SizedBox(
-                        width: 80,
-                        height: 80,
-                        child: reserva.fincaImageUrl != null
-                            ? Image.network(
-                                reserva.fincaImageUrl!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => _noPhoto(),
-                              )
-                            : _noPhoto(),
-                      ),
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _estadoColor,
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(10),
-                            bottomRight: Radius.circular(8),
-                          ),
-                        ),
-                        child: Text(
-                          _estadoLabel,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(width: 92, height: 92, child: FotoFinca(url: reserva.fincaImageUrl)),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 15),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(reserva.fincaNombre, style: Textos.fuerte.copyWith(fontSize: 17)),
                       Text(
-                        reserva.fincaNombre,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                        maxLines: 2,
+                        '${ReservaModel.tipoLabel(reserva.tipoReserva)}, ${fechaLarga(reserva.fechaInicio)}',
+                        style: Textos.suave,
                       ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on,
-                            size: 13,
-                            color: Colors.grey,
-                          ),
-                          Text(
-                            reserva.ubicacion,
-                            style: const TextStyle(
-                              color: Colors.grey,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        '${contar(reserva.numeroPersonas, 'persona')}, ${euros(reserva.precioTotal)}',
+                        style: Textos.suave,
                       ),
                       const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.calendar_today,
-                            size: 13,
-                            color: Colors.black54,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatDate(reserva.fechaInicio),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.group,
-                            size: 13,
-                            color: Colors.black54,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${reserva.numeroPersonas} personas',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                          if (reserva.tipoReserva != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE8F5E9),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                ReservaModel.tipoLabel(reserva.tipoReserva),
-                                style: const TextStyle(
-                                  color: Color(0xFF1e5a3a),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                      EstadoReservaTexto(reserva),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Total pagado',
-                      style: TextStyle(color: Colors.grey, fontSize: 11),
-                    ),
-                    Text(
-                      '€${reserva.precioTotal.toStringAsFixed(0)}',
-                      style: const TextStyle(
-                        color: Color(0xFF1e5a3a),
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+            if (reserva.puestos.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                '${reserva.puestos.length == 1 ? 'Tu puesto' : 'Vuestros puestos'}: ${reserva.puestos.join(', ')}',
+                style: Textos.fuerte,
+              ),
+            ],
+            if (_aviso case final texto?) ...[const SizedBox(height: 12), Text(texto)],
+            if (reserva.viva && reserva.instruccionesPago.isNotEmpty && reserva.faltaTotal > 0)
+              Text('Cómo pagar: ${reserva.instruccionesPago}', style: Textos.suave),
+            if (reserva.viva && reserva.contactoTelefono.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  onPressed: () => llamar(context, reserva.contactoTelefono),
+                  icon: const Icon(Iconos.telefono, size: 19),
+                  label: Text('Llamar a ${reserva.contactoNombre}'),
                 ),
-                if (_puedeResenar)
-                  _tieneValoracion
-                      ? const Row(
-                          children: [
-                            Icon(
-                              Icons.check_circle,
-                              color: Colors.green,
-                              size: 16,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'Reseñado',
-                              style: TextStyle(
-                                color: Colors.green,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        )
-                      : GestureDetector(
-                          onTap: () => _mostrarSheetResena(context),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1e5a3a),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.star_border,
-                                  color: Colors.white,
-                                  size: 15,
-                                ),
-                                SizedBox(width: 5),
-                                Text(
-                                  'Dejar reseña',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+              ),
+            if (reserva.viva) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _quienViene(context),
+                    child: Text('Quién viene (${reserva.asistentesCompletos} de ${reserva.numeroPersonas})'),
+                  ),
+                  BotonRojo(texto: 'Cancelar', onTap: () => _cancelar(context)),
+                ],
+              ),
+            ],
+            if (reserva.estado == EstadoReserva.completada) ...[
+              const SizedBox(height: 12),
+              if (reserva.tieneValoracion)
+                const Text('Ya has dejado tu reseña.', style: Textos.suave)
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton(onPressed: () => _valorar(context), child: const Text('Dejar reseña')),
+                ),
+            ],
+          ],
+        ),
+      );
+
+  /// Lo que hay que saber ahora mismo de esta reserva.
+  String? get _aviso {
+    if (reserva.estado == EstadoReserva.cancelada) {
+      return reserva.canceladaPorFinca ? 'La canceló la finca.' : 'La cancelaste tú.';
+    }
+    if (!reserva.viva) return null;
+    if (reserva.estado == EstadoReserva.pendiente) return 'La finca aún no ha contestado. Te avisaremos por correo.';
+    if (reserva.faltaSenal > 0) return 'Falta la señal: ${euros(reserva.faltaSenal)}.';
+    if (reserva.faltaTotal > 0) return 'Falta por pagar: ${euros(reserva.faltaTotal)}.';
+    return 'Todo pagado.';
   }
 
-  void _mostrarSheetResena(BuildContext context) {
+  Future<void> _quienViene(BuildContext context) async {
     final bloc = context.read<MisReservasBloc>();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _DejarResenaSheet(
+    final guardado = await abrirHoja<bool>(context, QuienVieneSheet(reserva: reserva)) ?? false;
+    if (!guardado) return;
+    bloc.add(const MisReservasLoadRequested());
+    if (context.mounted) avisar(context, 'Datos guardados.');
+  }
+
+  Future<void> _cancelar(BuildContext context) async {
+    final bloc = context.read<MisReservasBloc>();
+    final texto = switch (reserva) {
+      ReservaModel(pagado: 0) => 'La finca recibirá el aviso y tu plaza quedará libre.',
+      ReservaModel(enPlazo: true, :final pagado) =>
+        'Estás en plazo: la finca tiene que devolverte los ${euros(pagado)} que has pagado.',
+      ReservaModel(:final senal) when senal > 0 =>
+        'El plazo ha pasado: la finca puede quedarse con la señal de ${euros(senal)}.',
+      _ => 'El plazo para cancelar sin coste ha pasado. Habla con la finca sobre lo que has pagado.',
+    };
+    final seguro = await confirmar(context,
+        titulo: '¿Cancelar esta reserva?', texto: texto, accion: 'Cancelar reserva');
+    if (!seguro) return;
+    try {
+      await ReservasRepository().cancelar(reserva.id);
+      if (context.mounted) avisar(context, 'Reserva cancelada.');
+    } catch (e) {
+      if (context.mounted) avisar(context, e.toString(), error: true);
+    }
+    bloc.add(const MisReservasLoadRequested());
+  }
+
+  void _valorar(BuildContext context) {
+    final bloc = context.read<MisReservasBloc>();
+    abrirHoja<void>(
+      context,
+      _DejarResenaSheet(
         reservaId: reserva.id,
         fincaNombre: reserva.fincaNombre,
-        onGuardado: () {
-          setState(() => _tieneValoracion = true);
-          bloc.add(const MisReservasLoadRequested());
-        },
+        onGuardado: () => bloc.add(const MisReservasLoadRequested()),
       ),
     );
   }
@@ -630,14 +311,10 @@ class _DejarResenaSheetState extends State<_DejarResenaSheet> {
       if (mounted) {
         Navigator.pop(context);
         widget.onGuardado();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Reseña enviada. ¡Gracias!'),
-            backgroundColor: Color(0xFF1e5a3a),
-          ),
-        );
+        avisar(context, 'Reseña enviada. ¡Gracias!');
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _cargando = false;
         _error = e.toString();
@@ -647,136 +324,42 @@ class _DejarResenaSheetState extends State<_DejarResenaSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return HojaInferior(
+      titulo: '¿Qué tal la jornada?',
+      subtitulo: widget.fincaNombre,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
+            for (var i = 1; i <= 5; i++)
+              IconButton(
+                tooltip: contar(i, 'estrella'),
+                onPressed: () => setState(() => _puntuacion = i),
+                icon: Icon(
+                  i <= _puntuacion ? Iconos.estrellaLlena : Iconos.estrella,
+                  size: 34,
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Dejar reseña',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              widget.fincaNombre,
-              style: const TextStyle(
-                color: Color(0xFF1e5a3a),
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 20),
-            
-            const Text(
-              'Puntuación',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Colors.black54,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: List.generate(
-                5,
-                (i) => GestureDetector(
-                  onTap: () => setState(() => _puntuacion = i + 1),
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Icon(
-                      i < _puntuacion ? Icons.star : Icons.star_border,
-                      color: const Color(0xFFFFC107),
-                      size: 36,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            
-            const Text(
-              'Comentario (opcional)',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Colors.black54,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _comentarioCtrl,
-              maxLines: 3,
-              maxLength: 1000,
-              decoration: InputDecoration(
-                hintText: 'Cuéntanos tu experiencia...',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                filled: true,
-                fillColor: const Color(0xFFF5F5F5),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: const TextStyle(color: Colors.red, fontSize: 13),
-              ),
-            ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _cargando ? null : _enviar,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1e5a3a),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: _cargando
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text(
-                        'Enviar reseña',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-              ),
-            ),
           ],
         ),
-      ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _comentarioCtrl,
+          minLines: 3,
+          maxLines: 6,
+          maxLength: 1000,
+          decoration: const InputDecoration(
+            labelText: 'Comentario (opcional)',
+            alignLabelWithHint: true,
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: Textos.error),
+        ],
+        const SizedBox(height: 16),
+        BotonEnviar(texto: 'Enviar reseña', cargando: _cargando, onTap: _enviar),
+      ],
     );
   }
 }

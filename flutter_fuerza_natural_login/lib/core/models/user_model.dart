@@ -20,6 +20,9 @@ class UserModel {
   final DateTime fechaRegistro;
   final DateTime? ultimoAcceso;
 
+  /// Con el que firma sus jornadas quien organiza.
+  final String? nombreComercial;
+
   const UserModel({
     required this.id,
     required this.email,
@@ -35,6 +38,7 @@ class UserModel {
     this.valoracionesCount = 0,
     required this.fechaRegistro,
     this.ultimoAcceso,
+    this.nombreComercial,
   });
 
   String get nombreCompleto => apellidos != null ? '$nombre $apellidos' : nombre;
@@ -79,6 +83,7 @@ class UserModel {
       ultimoAcceso: ultimoRaw != null
           ? DateTime.tryParse(ultimoRaw as String)
           : null,
+      nombreComercial: json['nombre_comercial'] as String?,
     );
   }
 
@@ -132,6 +137,7 @@ class UserModel {
       valoracionesCount: valoracionesCount ?? this.valoracionesCount,
       fechaRegistro: fechaRegistro ?? this.fechaRegistro,
       ultimoAcceso: ultimoAcceso ?? this.ultimoAcceso,
+      nombreComercial: nombreComercial,
     );
   }
 }

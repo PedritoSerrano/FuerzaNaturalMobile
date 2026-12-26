@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_fuerza_natural_login/core/config/api_config.dart';
 import 'package:flutter_fuerza_natural_login/core/models/user_model.dart';
 import 'package:flutter_fuerza_natural_login/core/services/api_service.dart';
+import 'package:flutter_fuerza_natural_login/core/services/errores.dart';
 
 class AuthRepository {
   final _api = ApiService();
@@ -15,7 +16,6 @@ class AuthRepository {
         data: {'email': email, 'password': password},
       );
       debugPrint('[AuthRepo] login status: ${response.statusCode}');
-      debugPrint('[AuthRepo] login response: ${response.data}');
       final data = response.data as Map<String, dynamic>;
       
       final token = (data['access_token'] ?? data['token']) as String?;
@@ -26,8 +26,7 @@ class AuthRepository {
       return UserModel.fromJson(userJson);
     } on DioException catch (e) {
       debugPrint('[AuthRepo] DioException status: ${e.response?.statusCode}');
-      debugPrint('[AuthRepo] DioException data: ${e.response?.data}');
-      throw _parseError(e);
+      throw mensajeError(e);
     } catch (e) {
       debugPrint('[AuthRepo] error inesperado en login: $e');
       rethrow;
@@ -40,6 +39,7 @@ class AuthRepository {
     required String apellidos,
     required String email,
     required String password,
+    String telefono = '',
   }) async {
     try {
       final response = await _api.post(
@@ -50,6 +50,8 @@ class AuthRepository {
           'email': email,
           'password': password,
           'password_confirmation': password,
+          if (telefono.isNotEmpty) 'telefono': telefono,
+          'acepta_condiciones': true,
         },
       );
       debugPrint('[AuthRepo] register status: ${response.statusCode}');
@@ -60,8 +62,8 @@ class AuthRepository {
       final userJson = (data['user'] as Map<String, dynamic>?) ?? data;
       return UserModel.fromJson(userJson);
     } on DioException catch (e) {
-      debugPrint('[AuthRepo] DioException register: ${e.response?.data}');
-      throw _parseError(e);
+      debugPrint('[AuthRepo] DioException register: ${e.response?.statusCode}');
+      throw mensajeError(e);
     } catch (e) {
       debugPrint('[AuthRepo] error inesperado en register: $e');
       rethrow;
@@ -85,7 +87,7 @@ class AuthRepository {
       final response = await _api.get(ApiConfig.me);
       return UserModel.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
-      throw _parseError(e);
+      throw mensajeError(e);
     }
   }
 
@@ -95,6 +97,7 @@ class AuthRepository {
     String? apellidos,
     String? telefono,
     String? ubicacion,
+    String? nombreComercial,
   }) async {
     try {
       final body = <String, dynamic>{};
@@ -102,12 +105,13 @@ class AuthRepository {
       if (apellidos != null) body['apellidos'] = apellidos;
       if (telefono != null) body['telefono'] = telefono;
       if (ubicacion != null) body['ubicacion'] = ubicacion;
+      if (nombreComercial != null) body['nombre_comercial'] = nombreComercial;
       final response = await _api.patch(ApiConfig.miPerfil, data: body);
       final data = response.data as Map<String, dynamic>;
       final userJson = (data['user'] as Map<String, dynamic>?) ?? data;
       return UserModel.fromJson(userJson);
     } on DioException catch (e) {
-      throw _parseError(e);
+      throw mensajeError(e);
     }
   }
 
@@ -125,26 +129,29 @@ class AuthRepository {
       };
       await _api.post(ApiConfig.misValoraciones, data: body);
     } on DioException catch (e) {
-      throw _parseError(e);
+      throw mensajeError(e);
+    }
+  }
+
+  /// Devuelve lo que contesta el servidor, que no dice si ese email tiene cuenta.
+  Future<String> pedirNuevaClave(String email) async {
+    try {
+      final r = await _api.post('/forgot-password', data: {'email': email});
+      return r.data['status'].toString();
+    } on DioException catch (e) {
+      throw mensajeError(e);
+    }
+  }
+
+  Future<void> borrarCuenta(String clave) async {
+    try {
+      await _api.delete(ApiConfig.miPerfil, data: {'password': clave});
+    } on DioException catch (e) {
+      throw mensajeError(e);
     }
   }
 
   Future<bool> isLoggedIn() => _api.hasToken();
 
   Future<void> deleteToken() => _api.deleteToken();
-
-  String _parseError(DioException e) {
-    if (e.response != null) {
-      final data = e.response!.data;
-      if (data is Map && data.containsKey('message')) {
-        return data['message'] as String;
-      }
-      if (e.response!.statusCode == 401) return 'Credenciales incorrectas';
-      if (e.response!.statusCode == 422) {
-        final errors = data['errors'] as Map?;
-        return errors?.values.first?.first ?? 'Error de validación';
-      }
-    }
-    return 'Error de conexión. Verifica que la API está corriendo.';
-  }
 }

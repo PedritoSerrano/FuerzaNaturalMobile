@@ -29,6 +29,11 @@ class PublicarFincaActualizarBasico extends PublicarFincaEvent {
   });
 }
 
+class PublicarFincaSituar extends PublicarFincaEvent {
+  final LatLng punto;
+  const PublicarFincaSituar(this.punto);
+}
+
 class PublicarFincaActualizarDetalles extends PublicarFincaEvent {
   final double? superficie;
   final double? precioDia;

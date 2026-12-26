@@ -7,8 +7,3 @@ abstract class MisReservasEvent {
 class MisReservasLoadRequested extends MisReservasEvent {
   const MisReservasLoadRequested();
 }
-
-class MisReservasFiltrarPorEstado extends MisReservasEvent {
-  final String filtro; 
-  const MisReservasFiltrarPorEstado(this.filtro);
-}

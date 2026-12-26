@@ -19,11 +19,13 @@ class AuthRegisterRequested extends AuthEvent {
   final String apellidos;
   final String email;
   final String password;
+  final String telefono;
   const AuthRegisterRequested({
     required this.nombre,
     required this.apellidos,
     required this.email,
     required this.password,
+    this.telefono = '',
   });
 }
 

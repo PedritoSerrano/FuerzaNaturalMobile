@@ -1,8 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_fuerza_natural_login/core/config/api_config.dart';
+import 'package:flutter_fuerza_natural_login/core/fotos.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
+import 'package:flutter_fuerza_natural_login/core/models/jornada_model.dart';
 import 'package:flutter_fuerza_natural_login/core/services/api_service.dart';
+import 'package:flutter_fuerza_natural_login/core/services/errores.dart';
 
 class FincasRepository {
   final _api = ApiService();
@@ -21,15 +24,21 @@ class FincasRepository {
   
   Future<List<FincaModel>> getFincas({String? search, String? provincia}) async {
     try {
-      final Map<String, dynamic> params = {};
+      final Map<String, dynamic> params = {'per_page': 100};
       if (search != null && search.isNotEmpty) params['search'] = search;
       if (provincia != null && provincia.isNotEmpty) params['provincia'] = provincia;
 
-      final response = await _api.get(ApiConfig.fincas, queryParameters: params.isEmpty ? null : params);
-      final list = _extractList(response.data);
-      return list.map((e) => FincaModel.fromJson(e as Map<String, dynamic>)).toList();
+      final fincas = <FincaModel>[];
+      int pagina = 1, ultima = 1;
+      do {
+        final response = await _api.get(ApiConfig.fincas, queryParameters: {...params, 'page': pagina});
+        final data = response.data;
+        fincas.addAll(_extractList(data).map((e) => FincaModel.fromJson(e as Map<String, dynamic>)));
+        ultima = data is Map ? (data['last_page'] as int? ?? 1) : 1;
+      } while (pagina++ < ultima);
+      return fincas;
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       debugPrint('[FincasRepo] getFincas error: $e');
       throw e.toString();
@@ -45,7 +54,7 @@ class FincasRepository {
       final fincas = list.map((e) => FincaModel.fromJson(e as Map<String, dynamic>)).toList();
       return fincas.where((f) => f.destacada).toList();
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       debugPrint('[FincasRepo] getFincasDestacadas error: $e');
       throw e.toString();
@@ -62,7 +71,7 @@ class FincasRepository {
           : data as Map<String, dynamic>;
       return FincaModel.fromJson(map);
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       debugPrint('[FincasRepo] getFinca error: $e');
       throw e.toString();
@@ -72,13 +81,25 @@ class FincasRepository {
   
 
   
+  /// Jornadas abiertas de hoy en adelante, por fecha.
+  Future<List<JornadaModel>> getJornadas(String id) async {
+    try {
+      final response = await _api.get(ApiConfig.fincaJornadas(id));
+      return _extractList(response.data)
+          .map((e) => JornadaModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw mensajeError(e);
+    }
+  }
+
   Future<List<FincaModel>> getMisFincas() async {
     try {
       final response = await _api.get(ApiConfig.misFincas);
       final list = _extractList(response.data);
       return list.map((e) => FincaModel.fromJson(e as Map<String, dynamic>)).toList();
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       debugPrint('[FincasRepo] getMisFincas error: $e');
       throw e.toString();
@@ -95,7 +116,7 @@ class FincasRepository {
           : data as Map<String, dynamic>;
       return FincaModel.fromJson(map);
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
@@ -111,7 +132,7 @@ class FincasRepository {
           : data as Map<String, dynamic>;
       return FincaModel.fromJson(map);
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
@@ -127,7 +148,7 @@ class FincasRepository {
           : data as Map<String, dynamic>;
       return FincaModel.fromJson(map);
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
@@ -136,12 +157,7 @@ class FincasRepository {
   
   Future<FincaModel> agregarFotosFinca(String id, List<String> fotoPaths) async {
     try {
-      final form = FormData();
-      for (final path in fotoPaths) {
-        form.files.add(
-          MapEntry('imagenes[]', await MultipartFile.fromFile(path)),
-        );
-      }
+      final form = FormData()..files.addAll(await fotosParaEnviar(fotoPaths));
       final response = await _api.patchFormData(ApiConfig.miFincaDetalle(id), data: form);
       final data = response.data;
       final map = (data is Map && data['finca'] is Map)
@@ -149,7 +165,7 @@ class FincasRepository {
           : data as Map<String, dynamic>;
       return FincaModel.fromJson(map);
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
@@ -160,30 +176,39 @@ class FincasRepository {
     try {
       await _api.patch(ApiConfig.miFincaEstado(id), data: {'estado': estado});
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
   }
 
   
+  Future<void> guardarCondiciones(
+    String id, {
+    required int senal,
+    required int dias,
+    required String instrucciones,
+    required bool peticiones,
+  }) async {
+    try {
+      await _api.patch(ApiConfig.miFincaDetalle(id), data: {
+        'senal_porcentaje': senal,
+        'dias_cancelacion': dias,
+        'instrucciones_pago': instrucciones,
+        'admite_peticiones': peticiones,
+      });
+    } on DioException catch (e) {
+      throw mensajeError(e);
+    }
+  }
+
   Future<void> eliminarFinca(String id) async {
     try {
       await _api.delete(ApiConfig.miFincaDetalle(id));
     } on DioException catch (e) {
-      throw _parseDioError(e);
+      throw mensajeError(e);
     } catch (e) {
       throw e.toString();
     }
-  }
-
-  String _parseDioError(DioException e) {
-    debugPrint('[FincasRepo] DioException ${e.response?.statusCode}: ${e.response?.data}');
-    if (e.response != null) {
-      final data = e.response!.data;
-      if (data is Map && data['message'] != null) return data['message'].toString();
-      if (data is String && data.isNotEmpty) return data;
-    }
-    return 'Error de conexión con el servidor (${e.type.name}).';
   }
 }

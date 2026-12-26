@@ -1,11 +1,17 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_fuerza_natural_login/core/fotos.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
+import 'package:flutter_fuerza_natural_login/core/services/fincas_repository.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
+import 'package:flutter_fuerza_natural_login/core/theme/iconos.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/fincas/mis_fincas_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/publicar_finca_page.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/acceso.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/widgets/app_error_widget.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/widgets/comunes.dart';
 import 'package:image_picker/image_picker.dart';
 
 class MisFincasPage extends StatelessWidget {
@@ -24,474 +30,149 @@ class MisFincasPage extends StatelessWidget {
 class _MisFincasView extends StatelessWidget {
   const _MisFincasView();
 
+  void _recargar(BuildContext context) =>
+      context.read<MisFincasBloc>().add(const MisFincasLoadRequested());
+
+  Future<void> _publicar(BuildContext context) async {
+    await Navigator.push(
+        context, MaterialPageRoute<void>(builder: (_) => const PublicarFincaPage()));
+    if (context.mounted) _recargar(context);
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: BlocBuilder<MisFincasBloc, MisFincasState>(
-        builder: (context, state) {
-          return CustomScrollView(
-            slivers: [
-              _buildHeader(context, state),
-              if (state is MisFincasLoading)
-                const SliverFillRemaining(
-                  child: Center(
-                    child: CircularProgressIndicator(
-                        color: Color(0xFF1e5a3a)),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(leading: const BotonAtras(), title: const Text('Mis fincas')),
+        body: BlocBuilder<MisFincasBloc, MisFincasState>(
+          builder: (context, state) => switch (state) {
+            MisFincasLoaded(:final fincas) when fincas.isEmpty => Center(
+                child: Vacio(
+                  texto: 'Publica tu finca y empieza a recibir reservas.',
+                  accion: ElevatedButton(
+                    onPressed: () => _publicar(context),
+                    child: const Text('Publicar una finca'),
                   ),
-                )
-              else if (state is MisFincasLoaded) ...[
-                _buildStats(state),
-                _buildFincasList(context, state),
-                _buildPublicarBtn(context),
-              ] else if (state is MisFincasError)
-                SliverAppError(
-                  mensaje: state.mensaje,
-                  onRetry: () => context
-                      .read<MisFincasBloc>()
-                      .add(const MisFincasLoadRequested()),
                 ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context, MisFincasState state) {
-    return SliverToBoxAdapter(
-      child: Container(
-        color: const Color(0xFF1e5a3a),
-        padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 12,
-          left: 16,
-          right: 16,
-          bottom: 20,
-        ),
-        child: Row(
-          children: [
-            GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.chevron_left,
-                    color: Colors.white, size: 24),
               ),
-            ),
-            const SizedBox(width: 12),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Mis Fincas',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  'Gestiona tus propiedades',
-                  style: TextStyle(
-                      color: Color(0xFFB9F6CA), fontSize: 13),
-                ),
-              ],
-            ),
-          ],
+            MisFincasLoaded(:final fincas) => ListView(
+                padding: const EdgeInsets.fromLTRB(margen, 8, margen, 32),
+                children: [
+                  for (final f in fincas) _MiFincaCard(finca: f),
+                  OutlinedButton.icon(
+                    onPressed: () => _publicar(context),
+                    icon: const Icon(Iconos.mas, size: 18),
+                    label: const Text('Publicar otra finca'),
+                  ),
+                ],
+              ),
+            MisFincasError(:final mensaje) =>
+              AppErrorWidget(mensaje: mensaje, onRetry: () => _recargar(context)),
+            _ => const Cargando(),
+          },
         ),
-      ),
-    );
-  }
-
-  Widget _buildStats(MisFincasLoaded state) {
-    return SliverToBoxAdapter(
-      child: Container(
-        color: Colors.white,
-        padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: Row(
-          children: [
-            _MiniStat(
-                value: state.totalFincas.toString(),
-                label: 'Fincas'),
-            _MiniStat(
-                value: state.fincasActivas.toString(),
-                label: 'Activas'),
-            _MiniStat(
-                value: state.totalReservas.toString(),
-                label: 'Reservas'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFincasList(
-      BuildContext context, MisFincasLoaded state) {
-    return SliverPadding(
-      padding: const EdgeInsets.all(16),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (_, i) => _MiFincaCard(finca: state.fincas[i]),
-          childCount: state.fincas.length,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPublicarBtn(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-        child: ElevatedButton.icon(
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const PublicarFincaPage(),
-            ),
-          ).then((_) {
-            if (context.mounted) {
-              context
-                  .read<MisFincasBloc>()
-                  .add(const MisFincasLoadRequested());
-            }
-          }),
-          icon: const Icon(Icons.add),
-          label: const Text(
-            '+ Publicar nueva finca',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1e5a3a),
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  final String value;
-  final String label;
-  const _MiniStat({required this.value, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(value,
-              style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.bold)),
-          Text(label,
-              style:
-                  const TextStyle(fontSize: 12, color: Colors.grey)),
-        ],
-      ),
-    );
-  }
+      );
 }
 
 class _MiFincaCard extends StatelessWidget {
   final FincaModel finca;
   const _MiFincaCard({required this.finca});
 
-  static const List<Color> _imgColors = [
-    Color(0xFF5D8A5E),
-    Color(0xFF4A6741),
-    Color(0xFF7B9E7D),
-  ];
+  void _cambiarEstado(BuildContext context) {
+    final bloc = context.read<MisFincasBloc>();
+    if (finca.estado != EstadoFinca.activa) {
+      bloc.add(MisFincasActivarFinca(finca.id));
+    } else if (finca.reservasPendientes > 0 || finca.totalReservas > 0) {
+      avisar(context, 'No puedes desactivar "${finca.nombre}" porque tiene reservas.',
+          error: true);
+    } else {
+      bloc.add(MisFincasInactivarFinca(finca.id));
+    }
+  }
 
-  Color get _imgColor {
-    final idx = int.tryParse(
-            finca.id.replaceAll(RegExp(r'[^0-9]'), '')) ??
-        0;
-    return _imgColors[idx % _imgColors.length];
+  void _editar(BuildContext context) {
+    final bloc = context.read<MisFincasBloc>();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PublicarFincaPage(finca: finca)),
+    ).then((_) => bloc.add(const MisFincasLoadRequested()));
+  }
+
+  void _condiciones(BuildContext context) {
+    final bloc = context.read<MisFincasBloc>();
+    abrirHoja<bool>(context, _CondicionesSheet(finca: finca)).then((guardadas) {
+      if (!(guardadas ?? false)) return;
+      bloc.add(const MisFincasLoadRequested());
+      if (context.mounted) avisar(context, 'Condiciones guardadas.');
+    });
+  }
+
+  void _gestionarFotos(BuildContext context) {
+    final bloc = context.read<MisFincasBloc>();
+    abrirHoja<bool>(context, _GestionFotosSheet(finca: finca)).then((guardadas) {
+      if (guardadas ?? false) bloc.add(const MisFincasLoadRequested());
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final activa = finca.estado == EstadoFinca.activa;
-    final inactiva = finca.estado == EstadoFinca.inactiva;
-    final estadoColor = activa
-        ? Colors.green
-        : inactiva
-            ? Colors.red
-            : Colors.grey;
-    final estadoLabel = activa
-        ? 'Activa'
-        : inactiva
-            ? 'Inactiva'
-            : 'Pausada';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.07),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    final (estado, tono) = switch (finca.estado) {
+      EstadoFinca.activa => ('Activa', Tono.bien),
+      EstadoFinca.pausada => ('Pausada', Tono.espera),
+      EstadoFinca.inactiva => ('Inactiva', Tono.neutro),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 30),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          
-          ClipRRect(
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(16)),
-            child: Stack(
-              children: [
-                SizedBox(
-                  height: 140,
-                  width: double.infinity,
-                  child: finca.imageUrl != null
-                      ? Image.network(
-                          finca.imageUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            color: _imgColor,
-                            child: Center(
-                              child: Icon(Icons.landscape,
-                                  size: 50,
-                                  color: Colors.white.withValues(alpha: 0.3)),
-                            ),
-                          ),
-                        )
-                      : Container(
-                          color: _imgColor,
-                          child: Center(
-                            child: Icon(Icons.landscape,
-                                size: 50,
-                                color: Colors.white.withValues(alpha: 0.3)),
-                          ),
-                        ),
-                ),
-                
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: estadoColor,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          estadoLabel,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                
-                if (finca.reservasPendientes > 0)
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.orange,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.access_time,
-                              color: Colors.white, size: 13),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${finca.reservasPendientes} pendientes',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.black.withValues(alpha: 0.65),
-                        ],
-                      ),
-                    ),
-                    padding:
-                        const EdgeInsets.fromLTRB(14, 20, 14, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          finca.nombre,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold),
-                        ),
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on,
-                                color: Colors.white70, size: 13),
-                            Text(
-                              finca.ubicacion,
-                              style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+          AspectRatio(
+            aspectRatio: 16 / 10,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: FotoFinca(url: finca.imageUrl),
             ),
           ),
-
-          
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-            child: Row(
-              children: [
-                Text(
-                  '${finca.superficie.toStringAsFixed(0)} ha',
-                  style: const TextStyle(
-                      fontSize: 13, color: Colors.black54),
-                ),
-                const Text(' • ',
-                    style: TextStyle(color: Colors.black38)),
-                Text(
-                  '€${finca.precioDia.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                      fontSize: 13, color: Colors.black54),
-                ),
-                const Text(' • ',
-                    style: TextStyle(color: Colors.black38)),
-                const Icon(Icons.star,
-                    size: 14, color: Color(0xFFFFA000)),
-                Text(
-                  ' ${finca.valoracion.toStringAsFixed(1)}',
-                  style: const TextStyle(
-                      fontSize: 13, color: Colors.black54),
-                ),
-                const Spacer(),
-                Text(
-                  '${finca.totalReservas} reservas',
-                  style: const TextStyle(
-                      fontSize: 12, color: Colors.grey),
-                ),
-              ],
-            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: Text(finca.nombre, style: Textos.fuerte.copyWith(fontSize: 17))),
+              Nota(media: finca.valoracion, cuantas: finca.numeroResenas),
+            ],
           ),
-
-          
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-            child: Row(
-              children: [
-                _ActionBtn(
-                  icon: inactiva
-                      ? Icons.play_circle_outline
-                      : Icons.pause_circle_outline,
-                  label: inactiva ? 'Habilitar' : 'Inhabilitar',
-                  color: const Color(0xFF1e5a3a),
-                  onTap: () {
-                    final bloc = context.read<MisFincasBloc>();
-                    if (inactiva) {
-                      bloc.add(MisFincasActivarFinca(finca.id));
-                    } else if (finca.reservasPendientes > 0 || finca.totalReservas > 0) {
-                      final n = finca.reservasPendientes > 0
-                          ? finca.reservasPendientes
-                          : finca.totalReservas;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'No puedes inhabilitar "${finca.nombre}" porque tiene '
-                            '$n reserva${n > 1 ? 's' : ''} activa${n > 1 ? 's' : ''}.',
-                          ),
-                          backgroundColor: Colors.red.shade700,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    } else {
-                      bloc.add(MisFincasInactivarFinca(finca.id));
-                    }
-                  },
+          Text('${finca.ubicacion}. ${euros(finca.precioDia)} por persona', style: Textos.suave),
+          const SizedBox(height: 6),
+          Estado(estado, tono: tono),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(onPressed: () => _editar(context), child: const Text('Editar')),
+                    OutlinedButton(onPressed: () => _gestionarFotos(context), child: const Text('Fotos')),
+                    OutlinedButton(onPressed: () => _condiciones(context), child: const Text('Reservas')),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                _ActionBtn(
-                  icon: Icons.edit_outlined,
-                  label: 'Editar',
-                  color: const Color(0xFF1e5a3a),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          PublicarFincaPage(finca: finca),
-                    ),
-                  ).then((_) {
-                    if (context.mounted) {
-                      context
-                          .read<MisFincasBloc>()
-                          .add(const MisFincasLoadRequested());
-                    }
-                  }),
-                ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () => _confirmDelete(context, finca),
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFEBEE),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.delete_outline,
-                        color: Colors.red, size: 20),
+              ),
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'Más opciones',
+                icon: const Icon(Iconos.opciones),
+                onSelected: (accion) => accion(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: () => _cambiarEstado(context),
+                    child: Text(activa ? 'Desactivar' : 'Activar'),
                   ),
-                ),
-              ],
-            ),
+                  PopupMenuItem(
+                    value: () => _confirmDelete(context, finca),
+                    child: const Text('Eliminar', style: TextStyle(color: Paleta.rojo)),
+                  ),
+                ],
+              ),
+            ],
           ),
         ],
       ),
@@ -500,37 +181,27 @@ class _MiFincaCard extends StatelessWidget {
 
   void _confirmDelete(BuildContext context, FincaModel finca) {
     if (finca.totalReservas > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No puedes eliminar "${finca.nombre}" porque tiene '
-            '${finca.totalReservas} reserva${finca.totalReservas > 1 ? 's' : ''} asociada${finca.totalReservas > 1 ? 's' : ''}.',
-          ),
-          backgroundColor: Colors.red.shade700,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      avisar(context, 'No puedes eliminar "${finca.nombre}" porque tiene reservas.', error: true);
       return;
     }
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Eliminar finca'),
-        content: Text(
-            '¿Estás seguro de que quieres eliminar "${finca.nombre}"?'),
+      builder: (dialogo) => AlertDialog(
+        title: Text('¿Eliminar ${finca.nombre}?'),
+        content: const Text('Dejará de verse en la app y no podrás recuperarla.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogo),
               child: const Text('Cancelar')),
           TextButton(
             onPressed: () {
               context
                   .read<MisFincasBloc>()
                   .add(MisFincasEliminarFinca(finca.id));
-              Navigator.pop(context);
+              Navigator.pop(dialogo);
             },
             child: const Text('Eliminar',
-                style: TextStyle(color: Colors.red)),
+                style: TextStyle(color: Paleta.rojo)),
           ),
         ],
       ),
@@ -538,43 +209,82 @@ class _MiFincaCard extends StatelessWidget {
   }
 }
 
-class _ActionBtn extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-  const _ActionBtn(
-      {required this.icon,
-      required this.label,
-      required this.color,
-      required this.onTap});
+/// Señal, plazo para cancelar y forma de pago. Valen para las reservas nuevas: las hechas conservan las suyas.
+class _CondicionesSheet extends StatefulWidget {
+  final FincaModel finca;
+  const _CondicionesSheet({required this.finca});
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          border: Border.all(color: color),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 4),
-            Text(label,
-                style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500)),
-          ],
-        ),
-      ),
-    );
+  State<_CondicionesSheet> createState() => _CondicionesSheetState();
+}
+
+class _CondicionesSheetState extends State<_CondicionesSheet> {
+  late final _senal = TextEditingController(text: '${widget.finca.senalPorcentaje}');
+  late final _dias = TextEditingController(text: '${widget.finca.diasCancelacion}');
+  late final _pago = TextEditingController(text: widget.finca.instruccionesPago);
+  late bool _peticiones = widget.finca.admitePeticiones;
+  bool _guardando = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _senal.dispose();
+    _dias.dispose();
+    _pago.dispose();
+    super.dispose();
   }
+
+  Future<void> _guardar() async {
+    final senal = int.tryParse(_senal.text.trim());
+    final dias = int.tryParse(_dias.text.trim());
+    if (senal == null || dias == null) {
+      setState(() => _error = 'Escribe la señal y los días con números enteros.');
+      return;
+    }
+    setState(() { _guardando = true; _error = null; });
+    try {
+      await FincasRepository().guardarCondiciones(widget.finca.id,
+          senal: senal, dias: dias, instrucciones: _pago.text.trim(), peticiones: _peticiones);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() { _guardando = false; _error = e.toString(); });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => HojaInferior(
+        titulo: 'Reservas y pago',
+        subtitulo: '${widget.finca.nombre}. Los cambios valen para las reservas nuevas.',
+        children: [
+          SwitchListTile(
+            value: _peticiones,
+            onChanged: (v) => setState(() => _peticiones = v),
+            contentPadding: EdgeInsets.zero,
+            activeTrackColor: Paleta.tinta,
+            title: const Text('Admitir peticiones para otras fechas'),
+            subtitle: const Text('Si no, solo se reserva en las jornadas que publiques.', style: Textos.suave),
+          ),
+          const SizedBox(height: 14),
+          CampoTexto(etiqueta: 'Señal (% del total)', controller: _senal, teclado: TextInputType.number),
+          CampoTexto(
+              etiqueta: 'Cancelación sin coste, días antes', controller: _dias, teclado: TextInputType.number),
+          TextField(
+            controller: _pago,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Cómo pagar la señal',
+              alignLabelWithHint: true,
+              helperText: 'Lo verá el cliente cuando aceptes su reserva.',
+              helperMaxLines: 2,
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (_error != null) ...[Text(_error!, style: Textos.error), const SizedBox(height: 12)],
+          BotonEnviar(texto: 'Guardar', cargando: _guardando, onTap: _guardar),
+        ],
+      );
 }
 
 class _GestionFotosSheet extends StatefulWidget {
@@ -589,7 +299,7 @@ class _GestionFotosSheetState extends State<_GestionFotosSheet> {
   static final _picker = ImagePicker();
   final List<String> _nuevasFotos = [];
   bool _subiendo = false;
-
+  String? _error;
   Future<void> _pickImages() async {
     try {
       final picked = await _picker.pickMultiImage(imageQuality: 80);
@@ -610,12 +320,22 @@ class _GestionFotosSheetState extends State<_GestionFotosSheet> {
 
   Future<void> _guardar() async {
     if (_nuevasFotos.isEmpty) return;
-    setState(() => _subiendo = true);
-    context.read<MisFincasBloc>().add(
-          MisFincasActualizarFotos(widget.finca.id, List.from(_nuevasFotos)),
-        );
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (mounted) Navigator.pop(context);
+    setState(() {
+      _subiendo = true;
+      _error = null;
+    });
+    try {
+      await FincasRepository().agregarFotosFinca(widget.finca.id, _nuevasFotos);
+      if (!mounted) return;
+      avisar(context, 'Fotos guardadas');
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _subiendo = false;
+        _error = e.toString();
+      });
+    }
   }
 
   @override
@@ -623,164 +343,78 @@ class _GestionFotosSheetState extends State<_GestionFotosSheet> {
     final existentes = widget.finca.imagenes;
     final totalFotos = existentes.length + _nuevasFotos.length;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    return HojaInferior(
+      titulo: 'Fotos',
+      subtitulo: widget.finca.nombre,
+      children: [
+        if (totalFotos == 0)
+          const Text('Esta finca todavía no tiene fotos.', style: Textos.suave)
+        else
+          SizedBox(
+            height: 120,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: totalFotos,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => i < existentes.length
+                  ? _Miniatura(
+                      child: FotoFinca(url: existentes[i]))
+                  : _Miniatura(
+                      onQuitar: () => setState(
+                          () => _nuevasFotos.removeAt(i - existentes.length)),
+                      child: FotoLocal(ruta: _nuevasFotos[i - existentes.length]),
+                    ),
+            ),
+          ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(_error!, style: Textos.error),
+        ],
+        const SizedBox(height: 18),
+        OutlinedButton.icon(
+          onPressed: _subiendo ? null : _pickImages,
+          icon: const Icon(Iconos.imagenes),
+          label: const Text('Elegir fotos'),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-              child: Row(
-                children: [
-                  const Icon(Icons.photo_library_outlined,
-                      color: Color(0xFF1e5a3a)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Fotos de ${widget.finca.nombre}',
-                      style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.bold),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (totalFotos == 0)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Column(
-                  children: [
-                    Icon(Icons.photo_camera_back_outlined,
-                        size: 48, color: Colors.grey),
-                    SizedBox(height: 8),
-                    Text('Esta finca no tiene fotos todavía',
-                        style: TextStyle(color: Colors.grey)),
-                  ],
-                ),
-              )
-            else
-              SizedBox(
-                height: 130,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 12),
-                  itemCount: totalFotos,
-                  itemBuilder: (_, i) {
-                    final isExistente = i < existentes.length;
-                    return Stack(
-                      children: [
-                        Container(
-                          margin: const EdgeInsets.only(right: 10),
-                          width: 100,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: isExistente
-                                ? Image.network(
-                                    existentes[i],
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        Container(color: Colors.grey[200]),
-                                  )
-                                : Image.file(
-                                    File(_nuevasFotos[i - existentes.length]),
-                                    fit: BoxFit.cover,
-                                  ),
-                          ),
-                        ),
-                        if (!isExistente)
-                          Positioned(
-                            top: 4,
-                            right: 14,
-                            child: GestureDetector(
-                              onTap: () => setState(() {
-                                _nuevasFotos
-                                    .removeAt(i - existentes.length);
-                              }),
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: const BoxDecoration(
-                                  color: Colors.black54,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.close,
-                                    size: 13, color: Colors.white),
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _subiendo ? null : _pickImages,
-                      icon: const Icon(Icons.add_photo_alternate_outlined),
-                      label: const Text('Añadir fotos'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF1e5a3a),
-                        side: const BorderSide(color: Color(0xFF1e5a3a)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                    ),
-                  ),
-                  if (_nuevasFotos.isNotEmpty) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _subiendo ? null : _guardar,
-                        icon: _subiendo
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white))
-                            : const Icon(Icons.cloud_upload_outlined),
-                        label: Text(_subiendo ? 'Subiendo…' : 'Guardar'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1e5a3a),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+        if (_nuevasFotos.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          BotonEnviar(
+            texto: 'Subir ${contar(_nuevasFotos.length, 'foto')}',
+            cargando: _subiendo,
+            onTap: _guardar,
+          ),
+        ],
+      ],
     );
   }
+}
+
+class _Miniatura extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onQuitar;
+  const _Miniatura({required this.child, this.onQuitar});
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox.square(
+          dimension: 120,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              child,
+              if (onQuitar != null)
+                Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton.filled(
+                    tooltip: 'Quitar',
+                    style: IconButton.styleFrom(backgroundColor: Paleta.tinta),
+                    onPressed: onQuitar,
+                    icon: const Icon(Iconos.cerrar, size: 18),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 }

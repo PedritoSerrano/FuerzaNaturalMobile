@@ -8,5 +8,6 @@ class NavigationBloc extends Bloc<NavigationEvent, NavigationState> {
     on<NavigationTabChanged>((event, emit) {
       emit(state.copyWith(currentIndex: event.tabIndex));
     });
+    on<NavigationOrganizaCambiado>((event, emit) => emit(state.copyWith(organiza: event.organiza)));
   }
 }

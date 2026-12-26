@@ -1,3 +1,7 @@
+import 'package:flutter_fuerza_natural_login/core/formato.dart';
+import 'package:flutter_fuerza_natural_login/core/models/asistente_model.dart';
+import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
+
 enum EstadoReserva {
   pendiente,
   confirmada,
@@ -32,6 +36,22 @@ class ReservaModel {
   final String? motivoCancelacion;
   final bool tieneValoracion;
 
+  final String clienteEmail;
+  final String clienteTelefono;
+  final double senal;
+  final double pagado;
+
+  /// Último día para cancelar sin perder la señal.
+  final DateTime? cancelableHasta;
+  final bool canceladaPorFinca;
+  final List<Asistente> asistentes;
+  final List<String> puestos;
+
+  /// Solo llegan cuando la finca ha aceptado la reserva.
+  final String instruccionesPago;
+  final String contactoNombre;
+  final String contactoTelefono;
+
   const ReservaModel({
     required this.id,
     required this.clienteId,
@@ -55,9 +75,33 @@ class ReservaModel {
     this.fechaCancelacion,
     this.motivoCancelacion,
     this.tieneValoracion = false,
+    this.clienteEmail = '',
+    this.clienteTelefono = '',
+    this.senal = 0,
+    this.pagado = 0,
+    this.cancelableHasta,
+    this.canceladaPorFinca = false,
+    this.asistentes = const [],
+    this.puestos = const [],
+    this.instruccionesPago = '',
+    this.contactoNombre = '',
+    this.contactoTelefono = '',
   });
 
-  String get ubicacion => '$fincaProvincia, $fincaPais';
+  bool get caza => tipoReserva != TipoReserva.visita;
+
+  bool get viva =>
+      (estado == EstadoReserva.pendiente || estado == EstadoReserva.confirmada) &&
+      !leerDia(fechaInicio.toIso8601String())!.isBefore(hoy());
+
+  bool get enPlazo => cancelableHasta != null && !cancelableHasta!.isBefore(hoy());
+
+  double get faltaSenal => (senal - pagado).clamp(0, double.infinity);
+  double get faltaTotal => (precioTotal - pagado).clamp(0, double.infinity);
+
+  int get asistentesCompletos => asistentes.where((a) => a.completo(caza: caza)).length;
+
+  String get ubicacion => [fincaProvincia, fincaPais].where((e) => e.isNotEmpty).join(', ');
 
   
   static double _d(dynamic v) =>
@@ -85,7 +129,7 @@ class ReservaModel {
     return EstadoReserva.pendiente;
   }
 
-  static TipoReserva? _parseTipo(dynamic v) {
+  static TipoReserva? leerTipo(dynamic v) {
     final s = v?.toString().toLowerCase() ?? '';
     if (s == 'monteria' || s == 'montería') return TipoReserva.monteria;
     if (s == 'rececho') return TipoReserva.rececho;
@@ -106,18 +150,20 @@ class ReservaModel {
     
     final evento = json['evento'] as Map<String, dynamic>?;
     final fincaMap = evento?['finca'] as Map<String, dynamic>?;
+    final usuario = json['usuario'] as Map<String, dynamic>?;
+    final contacto = json['contacto'] as Map<String, dynamic>?;
 
     
-    String? _fincaImage(Map<String, dynamic>? f) {
+    String? fincaImage(Map<String, dynamic>? f) {
       if (f == null) return null;
       final imgs = f['imagenes'];
-      if (imgs is List && imgs.isNotEmpty) return imgs[0].toString();
+      if (imgs is List && imgs.isNotEmpty) return FincaModel.urlImagen(imgs[0].toString());
       if (imgs is String && imgs.isNotEmpty) return imgs;
       return f['imageUrl']?.toString() ?? f['image_url']?.toString();
     }
 
     
-    String _provFromUbicacion(Map<String, dynamic>? f) {
+    String provFromUbicacion(Map<String, dynamic>? f) {
       if (f == null) return '';
       final prov = f['provincia']?.toString() ?? '';
       if (prov.isNotEmpty) return prov;
@@ -129,13 +175,15 @@ class ReservaModel {
       id: json['id']?.toString() ?? '0',
       
       clienteId: (json['id_usuario'] ?? json['clienteId'] ?? json['cliente_id'] ?? json['user_id'] ?? '0').toString(),
-      clienteNombre: (json['clienteNombre'] ?? json['cliente_nombre'] ?? json['user_name'] ?? '').toString(),
+      clienteNombre: usuario != null
+          ? [usuario['name'], usuario['apellidos']].nonNulls.join(' ')
+          : (json['nombre_cliente'] ?? json['clienteNombre'] ?? '').toString(),
       
       fincaId: (fincaMap?['id'] ?? evento?['id_finca'] ?? json['fincaId'] ?? json['finca_id'] ?? '0').toString(),
       fincaNombre: (fincaMap?['nombre'] ?? json['fincaNombre'] ?? json['finca_nombre'] ?? json['finca']?['nombre'] ?? '').toString(),
-      fincaProvincia: _provFromUbicacion(fincaMap),
+      fincaProvincia: provFromUbicacion(fincaMap),
       fincaPais: (fincaMap?['pais'] ?? '').toString(),
-      fincaImageUrl: _fincaImage(fincaMap) ?? json['fincaImageUrl']?.toString() ?? json['finca_image_url']?.toString(),
+      fincaImageUrl: fincaImage(fincaMap) ?? json['fincaImageUrl']?.toString() ?? json['finca_image_url']?.toString(),
       
       fechaInicio: _dt(evento?['fecha_inicio'] ?? json['fechaInicio'] ?? json['fecha_inicio']),
       fechaFin: _dt(evento?['fecha_fin'] ?? json['fechaFin'] ?? json['fecha_fin']),
@@ -144,93 +192,27 @@ class ReservaModel {
           ? 1
           : _i(json['numero_personas'] ?? json['numeroPersonas']),
       
-      precioTotal: _d(evento?['precio'] ?? json['precioTotal'] ?? json['precio_total']),
+      precioTotal: _d(json['precio_total'] ?? json['precioTotal']),
       descuento: json['descuento'] != null ? _d(json['descuento']) : null,
       estado: _parseEstado(json['estado']),
-      tipoReserva: _parseTipo(json['tipo_reserva'] ?? evento?['tipo']),
-      notas: (json['notas'] ?? json['metodo_pago'])?.toString(),
+      tipoReserva: leerTipo(json['tipo_reserva'] ?? evento?['tipo']),
+      notas: json['notas']?.toString(),
       fechaReserva: _dt(json['fechaReserva'] ?? json['fecha_reserva'] ?? json['created_at']),
       fechaConfirmacion: _dtOpt(json['fechaConfirmacion'] ?? json['fecha_confirmacion']),
       fechaCancelacion: _dtOpt(json['fechaCancelacion'] ?? json['fecha_cancelacion']),
       motivoCancelacion: (json['motivoCancelacion'] ?? json['motivo_cancelacion'])?.toString(),
       tieneValoracion: (_i(json['valoraciones_count'])) > 0,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'clienteId': clienteId,
-      'clienteNombre': clienteNombre,
-      'fincaId': fincaId,
-      'fincaNombre': fincaNombre,
-      'fincaProvincia': fincaProvincia,
-      'fincaPais': fincaPais,
-      'fincaImageUrl': fincaImageUrl,
-      'fechaInicio': fechaInicio.toIso8601String(),
-      'fechaFin': fechaFin.toIso8601String(),
-      'numeroDias': numeroDias,
-      'numeroPersonas': numeroPersonas,
-      'precioTotal': precioTotal,
-      'descuento': descuento,
-      'estado': estado.toString().split('.').last,
-      'tipo_reserva': tipoReserva?.toString().split('.').last,
-      'notas': notas,
-      'fechaReserva': fechaReserva.toIso8601String(),
-      'fechaConfirmacion': fechaConfirmacion?.toIso8601String(),
-      'fechaCancelacion': fechaCancelacion?.toIso8601String(),
-      'motivoCancelacion': motivoCancelacion,
-      'tieneValoracion': tieneValoracion,
-    };
-  }
-
-  ReservaModel copyWith({
-    String? id,
-    String? clienteId,
-    String? clienteNombre,
-    String? fincaId,
-    String? fincaNombre,
-    String? fincaProvincia,
-    String? fincaPais,
-    String? fincaImageUrl,
-    DateTime? fechaInicio,
-    DateTime? fechaFin,
-    int? numeroDias,
-    int? numeroPersonas,
-    double? precioTotal,
-    double? descuento,
-    EstadoReserva? estado,
-    TipoReserva? tipoReserva,
-    String? notas,
-    DateTime? fechaReserva,
-    DateTime? fechaConfirmacion,
-    DateTime? fechaCancelacion,
-    String? motivoCancelacion,
-    bool? tieneValoracion,
-  }) {
-    return ReservaModel(
-      id: id ?? this.id,
-      clienteId: clienteId ?? this.clienteId,
-      clienteNombre: clienteNombre ?? this.clienteNombre,
-      fincaId: fincaId ?? this.fincaId,
-      fincaNombre: fincaNombre ?? this.fincaNombre,
-      fincaProvincia: fincaProvincia ?? this.fincaProvincia,
-      fincaPais: fincaPais ?? this.fincaPais,
-      fincaImageUrl: fincaImageUrl ?? this.fincaImageUrl,
-      fechaInicio: fechaInicio ?? this.fechaInicio,
-      fechaFin: fechaFin ?? this.fechaFin,
-      numeroDias: numeroDias ?? this.numeroDias,
-      numeroPersonas: numeroPersonas ?? this.numeroPersonas,
-      precioTotal: precioTotal ?? this.precioTotal,
-      descuento: descuento ?? this.descuento,
-      estado: estado ?? this.estado,
-      tipoReserva: tipoReserva ?? this.tipoReserva,
-      notas: notas ?? this.notas,
-      fechaReserva: fechaReserva ?? this.fechaReserva,
-      fechaConfirmacion: fechaConfirmacion ?? this.fechaConfirmacion,
-      fechaCancelacion: fechaCancelacion ?? this.fechaCancelacion,
-      motivoCancelacion: motivoCancelacion ?? this.motivoCancelacion,
-      tieneValoracion: tieneValoracion ?? this.tieneValoracion,
+      clienteEmail: (usuario?['email'] ?? json['email_cliente'] ?? '').toString(),
+      clienteTelefono: (usuario?['telefono'] ?? json['telefono_cliente'] ?? '').toString(),
+      senal: _d(json['senal']),
+      pagado: _d(json['pagado']),
+      cancelableHasta: leerDia(json['cancelable_hasta']),
+      canceladaPorFinca: json['cancelada_por'] == 'finca',
+      asistentes: Asistente.lista(json['asistentes']),
+      puestos: [for (final p in json['puestos'] as List? ?? const []) p.toString()],
+      instruccionesPago: json['instrucciones_pago']?.toString() ?? '',
+      contactoNombre: contacto?['nombre']?.toString() ?? '',
+      contactoTelefono: contacto?['telefono']?.toString() ?? '',
     );
   }
 }

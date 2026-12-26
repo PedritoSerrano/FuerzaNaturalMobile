@@ -1,0 +1,50 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_fuerza_natural_login
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.6
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+  apk:
+    needs: tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_fuerza_natural_login
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.6
+          cache: true
+      - run: flutter build apk --release ${API_URL:+--dart-define=API_URL=$API_URL} --dart-define=WEB_URL=$WEB_URL
+        env:
+          API_URL: ${{ vars.API_URL }}
+          WEB_URL: https://${{ github.repository_owner }}.github.io/fuerza-natural-web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fuerza-natural-apk
+          path: flutter_fuerza_natural_login/build/app/outputs/flutter-apk/app-release.apk
