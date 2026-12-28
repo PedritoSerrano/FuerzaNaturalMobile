@@ -1,4 +1,5 @@
 import 'package:flutter_fuerza_natural_login/core/formato.dart';
+import 'package:flutter_fuerza_natural_login/core/models/ficha_jornada.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
 
 /// Día de caza o de visita que la finca tiene abierto a reservas.
@@ -8,6 +9,7 @@ class JornadaModel {
   final double precio;
   final int plazasMax;
   final int plazasLibres;
+  final FichaJornada ficha;
 
   const JornadaModel({
     required this.tipo,
@@ -15,6 +17,7 @@ class JornadaModel {
     required this.precio,
     required this.plazasMax,
     required this.plazasLibres,
+    this.ficha = const FichaJornada(),
   });
 
   factory JornadaModel.fromJson(Map<String, dynamic> json) => JornadaModel(
@@ -23,6 +26,7 @@ class JornadaModel {
         precio: double.tryParse(json['precio'].toString()) ?? 0,
         plazasMax: (json['plazas_max'] as num?)?.toInt() ?? 0,
         plazasLibres: (json['plazas_libres'] as num?)?.toInt() ?? 0,
+        ficha: FichaJornada.fromJson(json),
       );
 
   bool get completa => plazasLibres <= 0;

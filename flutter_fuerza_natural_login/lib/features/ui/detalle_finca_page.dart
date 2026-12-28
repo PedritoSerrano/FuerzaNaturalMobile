@@ -244,6 +244,7 @@ class _Jornadas extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('${ReservaModel.tipoLabel(j.tipo)}, ${fechaLarga(j.fecha)}'),
+                              if (j.ficha.cupo.isNotEmpty) Text(j.ficha.cupo),
                               Text(j.plazas, style: Textos.suave),
                             ],
                           ),

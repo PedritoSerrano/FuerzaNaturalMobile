@@ -75,6 +75,9 @@ class CampoTexto extends StatelessWidget {
   final TextInputType? teclado;
   final String? Function(String?)? validator;
   final Iterable<String>? autofill;
+  final String? ejemplo;
+  final int? maximo;
+  final int lineas;
 
   const CampoTexto({
     super.key,
@@ -83,6 +86,9 @@ class CampoTexto extends StatelessWidget {
     this.teclado,
     this.validator,
     this.autofill,
+    this.ejemplo,
+    this.maximo,
+    this.lineas = 1,
   });
 
   @override
@@ -92,9 +98,12 @@ class CampoTexto extends StatelessWidget {
           controller: controller,
           keyboardType: teclado,
           autofillHints: autofill,
-          textInputAction: TextInputAction.next,
+          textInputAction: lineas > 1 ? TextInputAction.newline : TextInputAction.next,
           validator: validator,
-          decoration: InputDecoration(labelText: etiqueta),
+          maxLength: maximo,
+          minLines: 1,
+          maxLines: lineas,
+          decoration: InputDecoration(labelText: etiqueta, hintText: ejemplo, counterText: ''),
         ),
       );
 }

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_fuerza_natural_login/core/formato.dart';
+import 'package:flutter_fuerza_natural_login/core/models/ficha_jornada.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
 import 'package:flutter_fuerza_natural_login/core/models/jornada_propia.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
@@ -112,7 +114,7 @@ class _JornadaOpcionesSheetState extends State<JornadaOpcionesSheet> with _Guard
   }
 }
 
-/// Crea una jornada o, si se da una, la cambia. Con reservas solo se tocan el precio y las plazas.
+/// Crea una jornada o, si se da una, la cambia. Con reservas no se mueven la finca, el día ni el tipo.
 class JornadaSheet extends StatefulWidget {
   final JornadaPropia? jornada;
   final FincasRepository? fincas;
@@ -126,6 +128,16 @@ class _JornadaSheetState extends State<JornadaSheet> with _Guarda {
   late final _j = widget.jornada;
   late final _precio = TextEditingController(text: _j == null ? '' : decimal(_j.precio));
   late final _plazas = TextEditingController(text: _j == null ? '' : '${_j.plazas}');
+  late final _ficha = _j?.ficha ?? const FichaJornada();
+  late final _cupo = TextEditingController(text: _ficha.cupo);
+  late final _garantia = TextEditingController(text: _ficha.garantia);
+  late final _incluye = TextEditingController(text: _ficha.incluye);
+  late final _resultado = TextEditingController(text: _ficha.ultimoResultado);
+  late final _detalles = TextEditingController(text: _ficha.detalles);
+  late String _terreno = _ficha.terreno;
+
+  /// Sin elegir ninguna valen todas las de la finca.
+  late List<String> _especies = _ficha.especies;
   late DateTime? _fecha = _j?.fecha;
   late TipoReserva _tipo = _j?.tipo ?? TipoReserva.monteria;
   late String? _finca = _j?.fincaId;
@@ -147,12 +159,16 @@ class _JornadaSheetState extends State<JornadaSheet> with _Guarda {
 
   @override
   void dispose() {
-    _precio.dispose();
-    _plazas.dispose();
+    for (final c in [_precio, _plazas, _cupo, _garantia, _incluye, _resultado, _detalles]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
+  List<String> get _deLaFinca => _fincas?.where((f) => f.id == _finca).firstOrNull?.especies ?? const [];
+
   void _elegirFinca(String? id) => setState(() {
+        if (id != _finca) _especies = const [];
         _finca = id;
         final finca = _fincas?.where((f) => f.id == id).firstOrNull;
         if (_j != null || finca == null) return;
@@ -187,14 +203,70 @@ class _JornadaSheetState extends State<JornadaSheet> with _Guarda {
         fecha: _fecha!,
         precio: precio,
         plazas: plazas,
+        ficha: FichaJornada(
+          // Marcarlas todas es lo mismo que no elegir.
+          especies: listEquals(_especies, _deLaFinca) ? const [] : _especies,
+          cupo: _cupo.text,
+          terreno: _terreno,
+          garantia: _garantia.text,
+          incluye: _incluye.text,
+          ultimoResultado: _resultado.text,
+          detalles: _detalles.text,
+        ),
       ),
     );
+  }
+
+  /// En el orden de la finca, para que marcar y desmarcar no cuente como un cambio.
+  void _alternarEspecie(String especie) => setState(() {
+        final marcadas = _especies.contains(especie) ? ({..._especies}..remove(especie)) : {..._especies, especie};
+        _especies = [for (final e in {..._deLaFinca, ..._especies}) if (marcadas.contains(e)) e];
+      });
+
+  List<Widget> _camposFicha() {
+    final caza = _tipo != TipoReserva.visita;
+    final opciones = {..._deLaFinca, ..._especies};
+    return [
+      if (caza && opciones.isNotEmpty) ...[
+        const Text('Especies que se cazan', style: Textos.fuerte),
+        const Text('Si no marcas ninguna, valen todas.', style: Textos.suave),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final e in opciones)
+              Opcion(texto: e, elegida: _especies.contains(e), alPulsar: () => _alternarEspecie(e)),
+          ],
+        ),
+        const SizedBox(height: 18),
+      ],
+      if (caza) ...[
+        CampoTexto(etiqueta: 'Cupo por cazador', controller: _cupo, ejemplo: '2 venados, jabalí libre', maximo: 200),
+        DropdownButtonFormField<String>(
+          initialValue: _terreno,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Terreno'),
+          items: const [
+            DropdownMenuItem(value: '', child: Text('Sin indicar')),
+            DropdownMenuItem(value: 'abierto', child: Text('Finca abierta')),
+            DropdownMenuItem(value: 'cercado', child: Text('Finca cercada')),
+          ],
+          onChanged: (t) => setState(() => _terreno = t!),
+        ),
+        const SizedBox(height: 16),
+        CampoTexto(etiqueta: 'Garantía', controller: _garantia, ejemplo: 'Un venado tirado por puesto', maximo: 200),
+      ],
+      CampoTexto(etiqueta: 'Qué incluye', controller: _incluye, ejemplo: 'Desayuno y comida', maximo: 200),
+      if (caza) CampoTexto(etiqueta: 'Último resultado', controller: _resultado, ejemplo: '14 venados con 30 puestos', maximo: 200),
+      CampoTexto(etiqueta: 'Más detalles', controller: _detalles, ejemplo: 'Hora de la junta, rehalas…', maximo: 2000, lineas: 4),
+    ];
   }
 
   @override
   Widget build(BuildContext context) => HojaInferior(
         titulo: _j == null ? 'Añadir jornada' : 'Editar jornada',
-        subtitulo: _conReservas ? 'Ya hay reservas: solo puedes cambiar el precio de las próximas y las plazas.' : null,
+        subtitulo: _conReservas ? 'Ya hay reservas: no puedes cambiar la finca, el día ni el tipo. Si cambias las condiciones, avisaremos por correo a quien ha reservado.' : null,
         children: [
           if (_fincas == null && error == null)
             const Cargando()
@@ -211,6 +283,7 @@ class _JornadaSheetState extends State<JornadaSheet> with _Guarda {
             const SizedBox(height: 16),
             DropdownButtonFormField<TipoReserva>(
               initialValue: _tipo,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Jornada'),
               items: [
                 for (final t in TipoReserva.values)
@@ -231,6 +304,7 @@ class _JornadaSheetState extends State<JornadaSheet> with _Guarda {
               teclado: const TextInputType.numberWithOptions(decimal: true),
             ),
             CampoTexto(etiqueta: 'Plazas', controller: _plazas, teclado: TextInputType.number),
+            ..._camposFicha(),
             ...pie(_j == null ? 'Publicar jornada' : 'Guardar cambios', _enviar),
           ],
         ],

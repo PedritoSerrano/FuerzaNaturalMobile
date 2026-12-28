@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_fuerza_natural_login/core/formato.dart';
+import 'package:flutter_fuerza_natural_login/core/models/ficha_jornada.dart';
 import 'package:flutter_fuerza_natural_login/core/models/jornada_propia.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
 import 'package:flutter_fuerza_natural_login/core/services/api_service.dart';
@@ -36,9 +37,11 @@ class OrganizarRepository {
     required DateTime fecha,
     required double precio,
     required int plazas,
+    required FichaJornada ficha,
   }) =>
       _pedir(() async {
         final datos = {
+          ...ficha.toJson(),
           'id_finca': int.parse(fincaId),
           'tipo': tipo.name,
           'fecha_inicio': diaIso(fecha),

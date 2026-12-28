@@ -1,5 +1,6 @@
 import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/models/asistente_model.dart';
+import 'package:flutter_fuerza_natural_login/core/models/ficha_jornada.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
 
@@ -14,6 +15,7 @@ class JornadaPropia {
   final int plazas;
   final int ocupadas;
   final bool cancelada;
+  final FichaJornada ficha;
 
   const JornadaPropia({
     required this.id,
@@ -25,6 +27,7 @@ class JornadaPropia {
     required this.plazas,
     this.ocupadas = 0,
     this.cancelada = false,
+    this.ficha = const FichaJornada(),
   });
 
   factory JornadaPropia.fromJson(Map<String, dynamic> json) => JornadaPropia(
@@ -36,6 +39,7 @@ class JornadaPropia {
         precio: leerDecimal(json['precio'].toString()),
         plazas: (json['plazas_max'] as num?)?.toInt() ?? 0,
         cancelada: json['estado'] == 'cancelado',
+        ficha: FichaJornada.fromJson(json),
         ocupadas: [
           for (final r in json['reservas'] as List? ?? const [])
             if (r['estado'] != 'cancelada') (r['numero_personas'] as num?)?.toInt() ?? 1,

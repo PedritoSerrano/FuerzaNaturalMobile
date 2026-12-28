@@ -401,3 +401,30 @@ class EstadoReservaTexto extends StatelessWidget {
     return Estado(texto, tono: tono);
   }
 }
+
+/// Una de varias que se pueden marcar a la vez.
+class Opcion extends StatelessWidget {
+  final String texto;
+  final bool elegida;
+  final VoidCallback alPulsar;
+  const Opcion({super.key, required this.texto, required this.elegida, required this.alPulsar});
+
+  @override
+  Widget build(BuildContext context) => FilterChip(
+        label: Text(texto),
+        selected: elegida,
+        showCheckmark: false,
+        backgroundColor: Colors.white,
+        selectedColor: Paleta.tinta,
+        shape: const StadiumBorder(),
+        side: BorderSide(color: elegida ? Paleta.tinta : Paleta.borde),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+        labelStyle: TextStyle(
+          fontFamily: 'InstrumentSans',
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+          color: elegida ? Colors.white : Paleta.tinta,
+        ),
+        onSelected: (_) => alPulsar(),
+      );
+}

@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/models/asistente_model.dart';
+import 'package:flutter_fuerza_natural_login/core/models/ficha_jornada.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
 import 'package:flutter_fuerza_natural_login/core/models/jornada_model.dart';
 import 'package:flutter_fuerza_natural_login/core/models/jornada_propia.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
+import 'package:flutter_fuerza_natural_login/core/services/fincas_repository.dart';
 import 'package:flutter_fuerza_natural_login/core/services/organizar_repository.dart';
 import 'package:flutter_fuerza_natural_login/core/services/reservas_repository.dart';
 import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/organizar/organizar_cubit.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/asistentes_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/hoja_reserva.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/organizar_hojas.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/organizar_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/quien_viene_sheet.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -57,8 +60,28 @@ final _lista = {
   ],
 };
 
+class _FincasFalso extends FincasRepository {
+  @override
+  Future<List<FincaModel>> getMisFincas() async => [
+        FincaModel.fromJson({'id': 1, 'nombre': 'La Encina', 'estado': 'activa', 'especies': ['Ciervo', 'Gamo', 'Jabalí']}),
+      ];
+}
+
 class _RepoFalso extends OrganizarRepository {
   final cambios = <String>[];
+  FichaJornada? ficha;
+
+  @override
+  Future<void> guardarJornada({
+    String? id,
+    required String fincaId,
+    required TipoReserva tipo,
+    required DateTime fecha,
+    required double precio,
+    required int plazas,
+    required FichaJornada ficha,
+  }) async =>
+      this.ficha = ficha;
   String estado = 'pendiente';
 
   @override
@@ -207,11 +230,48 @@ void main() {
     final finca = FincaModel.fromJson(
         {'id': 1, 'nombre': 'F', 'precio_base': 100, 'admite_peticiones': false, 'senal_porcentaje': 30});
     final jornada = JornadaModel(
-        tipo: TipoReserva.monteria, fecha: _enUnMes, precio: 200, plazasMax: 5, plazasLibres: 5);
+        tipo: TipoReserva.monteria, fecha: _enUnMes, precio: 200, plazasMax: 5, plazasLibres: 5,
+        ficha: const FichaJornada(cupo: '2 venados', garantia: 'Un venado tirado'));
     await _montar(
         tester, Scaffold(body: HojaReserva(finca: finca, jornadas: Future.value([jornada]), inicial: jornada)));
     expect(find.text('Rececho'), findsNothing);
+    expect(find.text('2 venados'), findsOneWidget);
+    expect(find.text('Garantía'), findsOneWidget);
     expect(find.textContaining('una señal de 60 €'), findsOneWidget);
+  });
+
+  test('la ficha lee lo que manda la API y envía nulo lo que se vacía', () {
+    final publica = FichaJornada.fromJson({'especies': ['Ciervo', 'Gamo'], 'cupo': '1 venado', 'terreno': 'cercado', 'garantia': null, 'detalles': null});
+    expect(publica.datos, [('Cupo', '1 venado'), ('Especies', 'Ciervo y gamo'), ('Terreno', 'Finca cercada')]);
+
+    final propia = FichaJornada.fromJson({'titulo': 'Montería', 'descripcion': 'Montería', 'especies': null});
+    expect(propia.datos, isEmpty);
+    expect(propia.toJson().values.toSet(), {null});
+  });
+
+  testWidgets('al editar se conserva la ficha y se guarda lo que cambia', (tester) async {
+    final repo = _RepoFalso();
+    final jornada = JornadaPropia.fromJson(_jornadaJson()..addAll({'cupo': '1 venado', 'terreno': 'cercado', 'especies': ['Ciervo']}));
+    await _montar(
+      tester,
+      BlocProvider(
+        create: (_) => OrganizarCubit(repo: repo)..cargar(),
+        child: Scaffold(body: JornadaSheet(jornada: jornada, fincas: _FincasFalso())),
+      ),
+      letra: 2,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Jabalí'));
+    await tester.tap(find.text('Jabalí'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Cupo por cazador'), '2 venados');
+    await tester.ensureVisible(find.text('Guardar cambios'));
+    await tester.tap(find.text('Guardar cambios'));
+    await tester.pump();
+
+    expect(repo.ficha!.especies, ['Ciervo', 'Jabalí']);
+    expect(repo.ficha!.cupo, '2 venados');
+    expect(repo.ficha!.terreno, 'cercado');
   });
 
   testWidgets('organizar y asistentes caben con la letra al doble', (tester) async {

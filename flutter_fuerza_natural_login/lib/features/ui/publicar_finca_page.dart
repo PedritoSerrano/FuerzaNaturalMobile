@@ -380,23 +380,10 @@ class _PasoEspecies extends StatelessWidget {
             runSpacing: 10,
             children: [
               for (final e in {..._especies, ...state.especies})
-                FilterChip(
-                  label: Text(e),
-                  selected: state.especies.contains(e),
-                  showCheckmark: false,
-                  backgroundColor: Colors.white,
-                  selectedColor: Paleta.tinta,
-                  shape: const StadiumBorder(),
-                  side: BorderSide(
-                      color: state.especies.contains(e) ? Paleta.tinta : Paleta.borde),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-                  labelStyle: TextStyle(
-                    fontFamily: 'InstrumentSans',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: state.especies.contains(e) ? Colors.white : Paleta.tinta,
-                  ),
-                  onSelected: (_) => context
+                Opcion(
+                  texto: e,
+                  elegida: state.especies.contains(e),
+                  alPulsar: () => context
                       .read<PublicarFincaBloc>()
                       .add(PublicarFincaActualizarEspecies(_alternar(state.especies, e))),
                 ),

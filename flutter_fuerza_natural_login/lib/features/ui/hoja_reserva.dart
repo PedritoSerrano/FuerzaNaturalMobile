@@ -151,6 +151,8 @@ class _HojaReservaState extends State<HojaReserva> {
       for (final tipo in TipoReserva.values)
         if (widget.finca.admitePeticiones || _de(tipo) != null) _opcion(tipo),
       const Divider(),
+      if (jornada != null)
+        for (final (nombre, valor) in jornada.ficha.datos) _dato(nombre, valor),
       if (jornada == null) ...[
         const SizedBox(height: 12),
         const Text(
@@ -200,6 +202,14 @@ class _HojaReservaState extends State<HojaReserva> {
       Text(_condiciones, textAlign: TextAlign.center, style: Textos.suave),
     ];
   }
+
+  Widget _dato(String nombre, String valor) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Text(nombre, style: Textos.suave), Text(valor)],
+        ),
+      );
 
   Widget _opcion(TipoReserva tipo) {
     final jornada = _de(tipo);
