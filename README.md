@@ -27,7 +27,7 @@ Necesitas Flutter 3.38 y la [API en marcha](https://github.com/PedritoSerrano/di
 
 ```bash
 git clone https://github.com/PedritoSerrano/dia-de-monte-app.git
-cd dia-de-monte-app/flutter_fuerza_natural_login
+cd dia-de-monte-app/dia_de_monte
 flutter pub get
 flutter run
 ```

@@ -23,7 +23,7 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     defaults:
       run:
-        working-directory: flutter_fuerza_natural_login
+        working-directory: dia_de_monte
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -36,6 +36,6 @@ jobs:
           WEB_URL: https://dia-de-monte-web.onrender.com
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: flutter_fuerza_natural_login/build/web
+          path: dia_de_monte/build/web
       - id: pages
         uses: actions/deploy-pages@v5
