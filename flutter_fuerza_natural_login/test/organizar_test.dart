@@ -124,7 +124,7 @@ Future<void> _montar(WidgetTester tester, Widget pantalla, {double letra = 1}) a
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(MaterialApp(
-    theme: temaFuerzaNatural(),
+    theme: temaDiaDeMonte(),
     locale: const Locale('es'),
     supportedLocales: const [Locale('es')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,

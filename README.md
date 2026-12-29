@@ -1,4 +1,4 @@
-# Fuerza Natural: app móvil
+# Día de Monte: app móvil
 
 App para reservar jornadas en fincas cinegéticas. El cliente busca una finca y reserva; quien organiza responde a las reservas y pasa lista desde el móvil.
 

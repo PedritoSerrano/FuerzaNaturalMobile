@@ -40,7 +40,7 @@ class _LoginPageState extends State<LoginPage> {
       key: _formKey,
       child: PantallaAcceso(
         conFoto: true,
-        titulo: 'Fuerza Natural',
+        titulo: 'Reserva tu día de monte',
         subtitulo: 'Fincas de caza y visitas por toda España.',
         children: [
           CampoTexto(

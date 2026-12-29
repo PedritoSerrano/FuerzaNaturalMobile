@@ -29,13 +29,28 @@ class PantallaAcceso extends StatelessWidget {
             child: Column(
               children: [
                 if (conFoto)
-                  Image.asset(
-                    'assets/fotos/ciervo.jpg',
-                    height: MediaQuery.sizeOf(context).height * 0.42,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(-0.1, 0),
-                    excludeFromSemantics: true,
+                  Stack(
+                    children: [
+                      Image.asset(
+                        'assets/fotos/ciervo.jpg',
+                        height: MediaQuery.sizeOf(context).height * 0.42,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(-0.1, 0),
+                        excludeFromSemantics: true,
+                      ),
+                      SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.all(margen),
+                          child: Image.asset(
+                            'assets/dia_de_monte.png',
+                            width: 108,
+                            semanticLabel: 'Día de Monte',
+                          ),
+                        ),
+                      ),
+                    ],
                   )
                 else
                   SafeArea(

@@ -41,7 +41,7 @@ abstract final class Textos {
   static const error = TextStyle(fontSize: 15, color: Paleta.rojo);
 }
 
-ThemeData temaFuerzaNatural() {
+ThemeData temaDiaDeMonte() {
   OutlineInputBorder borde(Color color, [double ancho = 1]) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide(color: color, width: ancho),

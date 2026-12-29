@@ -86,7 +86,7 @@ void main() {
         tipo: TipoReserva.monteria, fecha: fecha, precio: 420, plazasMax: 12, plazasLibres: 2);
 
     await tester.pumpWidget(MaterialApp(
-      theme: temaFuerzaNatural(),
+      theme: temaDiaDeMonte(),
       locale: const Locale('es'),
       supportedLocales: const [Locale('es')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -130,7 +130,7 @@ void main() {
         tipo: TipoReserva.monteria, fecha: manana, precio: 1420, plazasMax: 12, plazasLibres: 12);
 
     await tester.pumpWidget(MaterialApp(
-      theme: temaFuerzaNatural(),
+      theme: temaDiaDeMonte(),
       home: Scaffold(
         body: HojaReserva(finca: _finca, jornadas: Future.value([jornada]), inicial: jornada),
       ),

@@ -74,7 +74,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - shared/logoFuerzaNatural.png
+    - assets/dia_de_monte.png
     - assets/fotos/ciervo.jpg
 
   fonts:

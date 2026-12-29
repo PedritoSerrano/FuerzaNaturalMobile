@@ -27,7 +27,7 @@ class Mapa extends StatelessWidget {
     this.alPulsar,
   });
 
-  static const _agente = 'com.pedritoserrano.fuerzanatural';
+  static const _agente = 'com.pedritoserrano.diademonte';
   static const _peninsula = LatLng(39.8, -4.2);
 
   @override

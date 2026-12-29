@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "Fuerza Natural API",
+    "name": "Día de Monte API",
     "_postman_id": "fuerza-natural-api-collection",
-    "description": "Colección completa de la API Laravel usada por la app Flutter Fuerza Natural.\n\n**Setup:**\n1. Importa esta colección en Postman.\n2. Crea un entorno con la variable `base_url = http://localhost:8000/api`.\n3. Ejecuta **Login** primero — el token se guarda automáticamente en `{{token}}`.\n4. El resto de requests autenticados ya incluyen `Authorization: Bearer {{token}}`.",
+    "description": "Colección completa de la API Laravel usada por la app Flutter Día de Monte.\n\n**Setup:**\n1. Importa esta colección en Postman.\n2. Crea un entorno con la variable `base_url = http://localhost:8000/api`.\n3. Ejecuta **Login** primero — el token se guarda automáticamente en `{{token}}`.\n4. El resto de requests autenticados ya incluyen `Authorization: Bearer {{token}}`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

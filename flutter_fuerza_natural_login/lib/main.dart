@@ -16,20 +16,20 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // Los registros llevan datos personales: solo en desarrollo.
   if (kReleaseMode) debugPrint = (_, {wrapWidth}) {};
-  runApp(const FuerzaNaturalApp());
+  runApp(const DiaDeMonteApp());
 }
 
-class FuerzaNaturalApp extends StatelessWidget {
-  const FuerzaNaturalApp({super.key});
+class DiaDeMonteApp extends StatelessWidget {
+  const DiaDeMonteApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) => AuthBloc()..add(const AuthCheckRequested()),
       child: MaterialApp(
-        title: 'Fuerza Natural',
+        title: 'Día de Monte',
         debugShowCheckedModeBanner: false,
-        theme: temaFuerzaNatural(),
+        theme: temaDiaDeMonte(),
         locale: const Locale('es'),
         supportedLocales: const [Locale('es')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
