@@ -30,6 +30,7 @@ abstract final class Iconos {
   static const finca = IconData(0xe6dc, fontFamily: 'Phosphor');
   static const correo = IconData(0xe218, fontFamily: 'Phosphor');
   static const telefono = IconData(0xe3b8, fontFamily: 'Phosphor');
+  static const whatsapp = IconData(0xe5d0, fontFamily: 'Phosphor');
   static const editar = IconData(0xe3b4, fontFamily: 'Phosphor');
   static const cerrar = IconData(0xe4f6, fontFamily: 'Phosphor');
   static const imagenes = IconData(0xe836, fontFamily: 'Phosphor');

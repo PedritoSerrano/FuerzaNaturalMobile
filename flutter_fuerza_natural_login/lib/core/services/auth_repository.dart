@@ -98,6 +98,7 @@ class AuthRepository {
     String? telefono,
     String? ubicacion,
     String? nombreComercial,
+    String? whatsapp,
   }) async {
     try {
       final body = <String, dynamic>{};
@@ -106,6 +107,7 @@ class AuthRepository {
       if (telefono != null) body['telefono'] = telefono;
       if (ubicacion != null) body['ubicacion'] = ubicacion;
       if (nombreComercial != null) body['nombre_comercial'] = nombreComercial;
+      if (whatsapp != null) body['whatsapp'] = whatsapp;
       final response = await _api.patch(ApiConfig.miPerfil, data: body);
       final data = response.data as Map<String, dynamic>;
       final userJson = (data['user'] as Map<String, dynamic>?) ?? data;

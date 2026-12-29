@@ -23,6 +23,9 @@ class UserModel {
   /// Con el que firma sus jornadas quien organiza.
   final String? nombreComercial;
 
+  /// Público, con prefijo y sin «+». Vacío si no quiere que le escriban.
+  final String? whatsapp;
+
   const UserModel({
     required this.id,
     required this.email,
@@ -39,6 +42,7 @@ class UserModel {
     required this.fechaRegistro,
     this.ultimoAcceso,
     this.nombreComercial,
+    this.whatsapp,
   });
 
   String get nombreCompleto => apellidos != null ? '$nombre $apellidos' : nombre;
@@ -84,6 +88,7 @@ class UserModel {
           ? DateTime.tryParse(ultimoRaw as String)
           : null,
       nombreComercial: json['nombre_comercial'] as String?,
+      whatsapp: json['whatsapp'] as String?,
     );
   }
 
@@ -138,6 +143,7 @@ class UserModel {
       fechaRegistro: fechaRegistro ?? this.fechaRegistro,
       ultimoAcceso: ultimoAcceso ?? this.ultimoAcceso,
       nombreComercial: nombreComercial,
+      whatsapp: whatsapp,
     );
   }
 }

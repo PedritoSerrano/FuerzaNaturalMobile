@@ -37,6 +37,10 @@ class FincaModel {
   /// Si no, solo se puede reservar en las jornadas publicadas.
   final bool admitePeticiones;
 
+  /// Quién organiza y, si quiere que le escriban, su WhatsApp. Solo vienen en el detalle.
+  final String organizador;
+  final String whatsapp;
+
   /// Solo lo recibe su dueño.
   final String instruccionesPago;
 
@@ -67,6 +71,8 @@ class FincaModel {
     this.senalPorcentaje = 0,
     this.diasCancelacion = 15,
     this.admitePeticiones = true,
+    this.organizador = '',
+    this.whatsapp = '',
     this.instruccionesPago = '',
   });
 
@@ -192,6 +198,8 @@ class FincaModel {
       senalPorcentaje: _i(json['senal_porcentaje']),
       diasCancelacion: _i(json['dias_cancelacion'] ?? 15),
       admitePeticiones: json['admite_peticiones'] == null || _b(json['admite_peticiones']),
+      organizador: json['organizador']?['nombre']?.toString() ?? '',
+      whatsapp: json['organizador']?['whatsapp']?.toString() ?? '',
       instruccionesPago: json['instrucciones_pago']?.toString() ?? '',
     );
   }
@@ -269,6 +277,8 @@ class FincaModel {
       senalPorcentaje: senalPorcentaje,
       diasCancelacion: diasCancelacion,
       admitePeticiones: admitePeticiones,
+      organizador: organizador,
+      whatsapp: whatsapp,
       instruccionesPago: instruccionesPago,
     );
   }

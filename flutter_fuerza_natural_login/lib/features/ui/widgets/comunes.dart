@@ -355,6 +355,10 @@ Future<bool> confirmar(
 Future<void> llamar(BuildContext context, String telefono) =>
     _abrirFuera(context, Uri(scheme: 'tel', path: telefono.replaceAll(' ', '')), 'Marca el $telefono');
 
+/// Abre la conversación con el mensaje ya escrito.
+Future<void> escribirWhatsapp(BuildContext context, String numero, String mensaje) => _abrirFuera(
+    context, Uri.https('wa.me', '/$numero', {'text': mensaje}), 'Escribe por WhatsApp al +$numero');
+
 /// Páginas que solo están en la web: condiciones y privacidad.
 Future<void> abrirWeb(BuildContext context, String ruta) =>
     _abrirFuera(context, Uri.parse('${ApiConfig.webUrl}$ruta'), 'No se ha podido abrir el navegador');

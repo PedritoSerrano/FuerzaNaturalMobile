@@ -13,6 +13,7 @@ App para reservar jornadas en fincas cinegéticas. El cliente busca una finca y 
 
 - Búsqueda de fincas por texto, tipo de jornada, provincia, especie, precio y superficie, en lista o en el mapa.
 - Ficha con las próximas jornadas y sus plazas libres, mapa topográfico, servicios, normas y reseñas.
+- Botón para preguntar por WhatsApp al organizador, si ha puesto su número.
 - Reserva sobre un calendario que marca las jornadas abiertas. También se puede pedir otro día.
 - Reservas propias con calendario, datos de los asistentes, cómo pagar, puesto y cancelación.
 - Pestaña **Organizar** para quien tiene fincas: responder reservas, apuntar las de teléfono, anotar cobros y crear, editar o cancelar jornadas.

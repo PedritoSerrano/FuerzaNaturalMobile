@@ -114,6 +114,7 @@ class _DetalleFincaPageState extends State<DetalleFincaPage> {
             alReintentar: () => setState(() => _jornadas = _pedirJornadas()),
           ),
         ),
+        ContactoOrganizador(fincaId: finca.id),
         Seccion(titulo: 'Dónde está', child: _Situacion(finca)),
         if (finca.normas.isNotEmpty)
           Seccion(
@@ -124,6 +125,50 @@ class _DetalleFincaPageState extends State<DetalleFincaPage> {
           ),
         Seccion(titulo: 'Reseñas', child: _Resenas(fincaId: finca.id)),
       ];
+}
+
+/// El listado no trae al organizador: se pide aparte. Si falla no se enseña nada, porque la ficha sirve igual.
+class ContactoOrganizador extends StatefulWidget {
+  final String fincaId;
+  final FincasRepository? repo;
+  const ContactoOrganizador({super.key, required this.fincaId, this.repo});
+
+  @override
+  State<ContactoOrganizador> createState() => _ContactoOrganizadorState();
+}
+
+class _ContactoOrganizadorState extends State<ContactoOrganizador> {
+  late final _finca = (widget.repo ?? FincasRepository()).getFinca(widget.fincaId);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _finca,
+        builder: (context, snap) {
+          final finca = snap.data;
+          if (finca == null || finca.organizador.isEmpty) return const SizedBox.shrink();
+          return Seccion(
+            titulo: 'Quién organiza',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(finca.organizador),
+                if (finca.whatsapp.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => escribirWhatsapp(
+                      context,
+                      finca.whatsapp,
+                      'Hola, quería preguntarte por ${finca.nombre}.\n${ApiConfig.webUrl}/finca/${finca.id}',
+                    ),
+                    icon: const Icon(Iconos.whatsapp, size: 20),
+                    label: const Text('Preguntar por WhatsApp'),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      );
 }
 
 class _BarraReserva extends StatelessWidget {

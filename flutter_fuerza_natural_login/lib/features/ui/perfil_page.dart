@@ -176,6 +176,8 @@ class _EditarPerfilSheetState extends State<_EditarPerfilSheet> {
   late final TextEditingController _telefonoCtrl;
   late final TextEditingController _ubicacionCtrl;
   late final _comercialCtrl = TextEditingController(text: widget.user.nombreComercial ?? '');
+  late final _whatsappCtrl = TextEditingController(
+      text: widget.user.whatsapp == null ? '' : '+${widget.user.whatsapp}');
   bool _loading = false;
   String? _error;
 
@@ -195,6 +197,7 @@ class _EditarPerfilSheetState extends State<_EditarPerfilSheet> {
     _telefonoCtrl.dispose();
     _ubicacionCtrl.dispose();
     _comercialCtrl.dispose();
+    _whatsappCtrl.dispose();
     super.dispose();
   }
 
@@ -212,6 +215,7 @@ class _EditarPerfilSheetState extends State<_EditarPerfilSheet> {
         telefono:  _telefonoCtrl.text.trim().isNotEmpty  ? _telefonoCtrl.text.trim()  : null,
         ubicacion: _ubicacionCtrl.text.trim().isNotEmpty ? _ubicacionCtrl.text.trim() : null,
         nombreComercial: widget.user.fincasCount > 0 ? _comercialCtrl.text.trim() : null,
+        whatsapp: widget.user.fincasCount > 0 ? _whatsappCtrl.text.trim() : null,
       );
       if (mounted) {
         context.read<PerfilBloc>().add(const PerfilLoadRequested());
@@ -237,8 +241,14 @@ class _EditarPerfilSheetState extends State<_EditarPerfilSheet> {
           teclado: TextInputType.phone,
         ),
         CampoTexto(etiqueta: 'Ciudad', controller: _ubicacionCtrl),
-        if (widget.user.fincasCount > 0)
+        if (widget.user.fincasCount > 0) ...[
           CampoTexto(etiqueta: 'Nombre comercial, el que ven tus clientes', controller: _comercialCtrl),
+          CampoTexto(
+            etiqueta: 'WhatsApp (opcional), lo ve cualquiera',
+            controller: _whatsappCtrl,
+            teclado: TextInputType.phone,
+          ),
+        ],
         if (_error != null) ...[
           Text(_error!, style: Textos.error),
           const SizedBox(height: 12),

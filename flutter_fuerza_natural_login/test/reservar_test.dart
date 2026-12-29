@@ -3,13 +3,24 @@ import 'package:flutter_fuerza_natural_login/core/formato.dart';
 import 'package:flutter_fuerza_natural_login/core/models/finca_model.dart';
 import 'package:flutter_fuerza_natural_login/core/models/jornada_model.dart';
 import 'package:flutter_fuerza_natural_login/core/models/reserva_model.dart';
+import 'package:flutter_fuerza_natural_login/core/services/fincas_repository.dart';
 import 'package:flutter_fuerza_natural_login/core/services/reservas_repository.dart';
 import 'package:flutter_fuerza_natural_login/core/theme/app_theme.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/explorar/explorar_bloc.dart';
 import 'package:flutter_fuerza_natural_login/features/bloc/reservas/mis_reservas_bloc.dart';
+import 'package:flutter_fuerza_natural_login/features/ui/detalle_finca_page.dart';
 import 'package:flutter_fuerza_natural_login/features/ui/hoja_reserva.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _FincasFalso extends FincasRepository {
+  final Map<String, dynamic> organizador;
+  _FincasFalso(this.organizador);
+
+  @override
+  Future<FincaModel> getFinca(String id) async =>
+      FincaModel.fromJson({'id': id, 'nombre': 'El Robledal', 'organizador': organizador});
+}
 
 class _ReservasFalso extends ReservasRepository {
   Map<String, Object?> enviado = {};
@@ -74,6 +85,24 @@ void main() {
     expect(enumerar(['Ciervo', 'Jabalí', 'Corzo']), 'Ciervo, jabalí y corzo');
     expect(enumerar(['Corzo', 'Íbice']), 'Corzo e íbice');
     expect(fechaLarga(DateTime(2027, 1, 1)), 'viernes 1 de enero');
+  });
+
+  testWidgets('el botón de WhatsApp solo sale si el organizador ha puesto su número', (tester) async {
+    for (final (numero, botones) in [('34600111213', 1), (null, 0)]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: temaDiaDeMonte(),
+        home: Scaffold(
+          body: ContactoOrganizador(
+            key: UniqueKey(),
+            fincaId: '7',
+            repo: _FincasFalso({'nombre': 'Los Quejigos', 'whatsapp': numero}),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Los Quejigos'), findsOneWidget);
+      expect(find.text('Preguntar por WhatsApp'), findsNWidgets(botones));
+    }
   });
 
   testWidgets('al elegir un día con jornada se usan su tipo, su precio y sus plazas', (tester) async {
