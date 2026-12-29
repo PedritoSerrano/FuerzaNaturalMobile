@@ -2,8 +2,8 @@
 
 App para reservar jornadas en fincas cinegéticas. El cliente busca una finca y reserva; quien organiza responde a las reservas y pasa lista desde el móvil.
 
-- [API](https://github.com/PedritoSerrano/LaravelAPIPedroSerranoRomero) (Laravel), necesaria para que funcione
-- [Web](https://github.com/PedritoSerrano/fuerza-natural-web) (Angular)
+- [API](https://github.com/PedritoSerrano/dia-de-monte-api) (Laravel), necesaria para que funcione
+- [Web](https://github.com/PedritoSerrano/dia-de-monte-web) (Angular)
 
 ![Explorar, mis reservas, reservas por responder, jornadas y asistentes](docs/pantallas.jpg)
 
@@ -22,11 +22,11 @@ App para reservar jornadas en fincas cinegéticas. El cliente busca una finca y 
 
 ## Puesta en marcha
 
-Necesitas Flutter 3.38 y la [API en marcha](https://github.com/PedritoSerrano/LaravelAPIPedroSerranoRomero#instalación).
+Necesitas Flutter 3.38 y la [API en marcha](https://github.com/PedritoSerrano/dia-de-monte-api#instalación).
 
 ```bash
-git clone https://github.com/PedritoSerrano/FuerzaNaturalMobile.git
-cd FuerzaNaturalMobile/flutter_fuerza_natural_login
+git clone https://github.com/PedritoSerrano/dia-de-monte-app.git
+cd dia-de-monte-app/flutter_fuerza_natural_login
 flutter pub get
 flutter run
 ```

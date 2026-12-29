@@ -33,7 +33,7 @@ jobs:
       - run: flutter build web --base-href "/${{ github.event.repository.name }}/" --dart-define="API_URL=$API_URL" --dart-define="WEB_URL=$WEB_URL"
         env:
           API_URL: ${{ vars.API_URL }}
-          WEB_URL: https://${{ github.repository_owner }}.github.io/fuerza-natural-web
+          WEB_URL: https://dia-de-monte-web.onrender.com
       - uses: actions/upload-pages-artifact@v5
         with:
           path: flutter_fuerza_natural_login/build/web
