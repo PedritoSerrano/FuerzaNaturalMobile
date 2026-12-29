@@ -302,7 +302,7 @@ class _GestionFotosSheetState extends State<_GestionFotosSheet> {
   String? _error;
   Future<void> _pickImages() async {
     try {
-      final picked = await _picker.pickMultiImage(imageQuality: 80);
+      final picked = await _picker.pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
       if (picked.isEmpty) return;
       setState(() {
         for (final x in picked) {

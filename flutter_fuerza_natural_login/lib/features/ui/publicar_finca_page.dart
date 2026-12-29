@@ -468,7 +468,7 @@ class _PasoFotos extends StatelessWidget {
   Future<void> _elegir(BuildContext context) async {
     final bloc = context.read<PublicarFincaBloc>();
     try {
-      final elegidas = await _galeria.pickMultiImage(imageQuality: 80);
+      final elegidas = await _galeria.pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
       if (elegidas.isEmpty) return;
       bloc.add(PublicarFincaActualizarFotos(
           {...state.fotos, for (final x in elegidas) x.path}.toList()));
