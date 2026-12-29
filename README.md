@@ -5,7 +5,7 @@ App para reservar jornadas en fincas cinegéticas. El cliente busca una finca y 
 - [API](https://github.com/PedritoSerrano/dia-de-monte-api) (Laravel), necesaria para que funcione
 - [Web](https://github.com/PedritoSerrano/dia-de-monte-web) (Angular)
 
-![Explorar, mis reservas, reservas por responder, jornadas y asistentes](docs/pantallas.jpg)
+![Explorar por jornadas, la próxima reserva, peticiones por responder, ficha de finca y perfil](docs/pantallas.jpg)
 
 **Tecnologías:** Flutter 3.38, BLoC, Dio, flutter_secure_storage, flutter_map.
 

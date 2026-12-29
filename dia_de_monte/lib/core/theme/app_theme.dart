@@ -39,6 +39,9 @@ abstract final class Textos {
   static const fuerte = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
   static const suave = TextStyle(fontSize: 15, color: Paleta.tinta2);
   static const error = TextStyle(fontSize: 15, color: Paleta.rojo);
+
+  /// Lo que corre prisa: la última plaza, una reserva sin confirmar.
+  static const urgente = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Paleta.naranjaOscuro);
 }
 
 ThemeData temaDiaDeMonte() {

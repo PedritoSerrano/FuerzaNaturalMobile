@@ -35,6 +35,7 @@ abstract final class Iconos {
   static const cerrar = IconData(0xe4f6, fontFamily: 'Phosphor');
   static const imagenes = IconData(0xe836, fontFamily: 'Phosphor');
   static const organizar = IconData(0xe198, fontFamily: 'Phosphor');
+  static const compartir = IconData(0xe408, fontFamily: 'Phosphor');
   static const sorteo = IconData(0xe422, fontFamily: 'Phosphor');
   static const privacidad = IconData(0xe40c, fontFamily: 'Phosphor');
   static const opciones = IconData(0xe1fe, fontFamily: 'Phosphor');

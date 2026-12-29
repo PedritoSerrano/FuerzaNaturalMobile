@@ -93,6 +93,30 @@ class FincasRepository {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getResenas(String id) async {
+    try {
+      return _extractList((await _api.get(ApiConfig.fincaResenas(id))).data).cast<Map<String, dynamic>>();
+    } on DioException catch (e) {
+      throw mensajeError(e);
+    }
+  }
+
+  /// Las de todas las fincas, de hoy en adelante y por fecha.
+  Future<List<JornadaModel>> getTodasLasJornadas() async {
+    try {
+      final jornadas = <JornadaModel>[];
+      var pagina = 1, ultima = 1;
+      do {
+        final data = (await _api.get('/jornadas', queryParameters: {'per_page': 100, 'page': pagina})).data;
+        jornadas.addAll(_extractList(data).map((e) => JornadaModel.fromJson(e as Map<String, dynamic>)));
+        ultima = data is Map ? (data['last_page'] as int? ?? 1) : 1;
+      } while (pagina++ < ultima);
+      return jornadas;
+    } on DioException catch (e) {
+      throw mensajeError(e);
+    }
+  }
+
   Future<List<FincaModel>> getMisFincas() async {
     try {
       final response = await _api.get(ApiConfig.misFincas);

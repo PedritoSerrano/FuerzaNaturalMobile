@@ -8,6 +8,11 @@ const _dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 
 
 String mesCorto(DateTime fecha) => _meses[fecha.month - 1];
 
+String diaSemana(DateTime fecha) => _dias[fecha.weekday - 1];
+
+/// "jue"
+String diaCorto(DateTime fecha) => _dias[fecha.weekday - 1].substring(0, 3);
+
 String fechaCorta(DateTime fecha) => '${fecha.day} ${mesCorto(fecha)} ${fecha.year}';
 
 /// "viernes 1 de enero"
@@ -29,6 +34,21 @@ String enumerar(List<String> cosas) {
   final y = RegExp(r'^h?[ií](?![aeou])').hasMatch(ultimo) ? 'e' : 'y';
   return '${textos.join(', ')} $y $ultimo';
 }
+
+/// Días de calendario hasta la fecha. En UTC, porque un cambio de hora haría que saliera uno de menos.
+int diasHasta(DateTime fecha) {
+  final desde = hoy();
+  return DateTime.utc(fecha.year, fecha.month, fecha.day)
+      .difference(DateTime.utc(desde.year, desde.month, desde.day))
+      .inDays;
+}
+
+/// "Hoy", "Mañana" o "En 9 días"
+String cuantoFalta(DateTime fecha) => switch (diasHasta(fecha)) {
+      0 => 'Hoy',
+      1 => 'Mañana',
+      final dias => 'En $dias días',
+    };
 
 DateTime hoy() {
   final ahora = DateTime.now();

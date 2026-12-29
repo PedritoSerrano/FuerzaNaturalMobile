@@ -7,6 +7,7 @@ import 'package:dia_de_monte/core/services/auth_repository.dart';
 import 'package:dia_de_monte/core/services/reservas_repository.dart';
 import 'package:dia_de_monte/core/theme/app_theme.dart';
 import 'package:dia_de_monte/core/theme/iconos.dart';
+import 'package:dia_de_monte/features/bloc/navigation/navigation_bloc.dart';
 import 'package:dia_de_monte/features/bloc/reservas/mis_reservas_bloc.dart';
 import 'package:dia_de_monte/features/ui/quien_viene_sheet.dart';
 import 'package:dia_de_monte/features/ui/widgets/acceso.dart';
@@ -15,221 +16,157 @@ import 'package:dia_de_monte/features/ui/widgets/calendario_mes.dart';
 import 'package:dia_de_monte/features/ui/widgets/comunes.dart';
 
 class ReservasPage extends StatefulWidget {
-  const ReservasPage({super.key});
+  final ReservasRepository? repo;
+  const ReservasPage({super.key, this.repo});
 
   @override
   State<ReservasPage> createState() => _ReservasPageState();
 }
 
 class _ReservasPageState extends State<ReservasPage> {
-  bool _pasadas = false;
-  DateTime? _dia;
+  static const _pasadasALaVista = 3;
+  bool _todasLasPasadas = false;
+
+  MisReservasBloc get _bloc => context.read<MisReservasBloc>();
+
+  void _pedir() => _bloc.add(const MisReservasLoadRequested());
 
   Future<void> _recargar() {
-    final bloc = context.read<MisReservasBloc>()..add(const MisReservasLoadRequested());
-    return bloc.stream.firstWhere((s) => s is! MisReservasLoading);
+    _pedir();
+    return _bloc.stream.firstWhere((s) => s is! MisReservasLoading);
   }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
-        child: Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: BlocBuilder<MisReservasBloc, MisReservasState>(
-              builder: (context, state) => switch (state) {
+  Widget build(BuildContext context) => BlocBuilder<MisReservasBloc, MisReservasState>(
+        builder: (context, state) {
+          final siguiente =
+              state is MisReservasLoaded ? state.proximas.where((r) => r.viva).firstOrNull : null;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: siguiente == null ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+            child: Scaffold(
+              body: switch (state) {
                 MisReservasLoaded() => RefreshIndicator(
                     color: Paleta.tinta,
                     onRefresh: _recargar,
-                    child: _contenido(state),
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 28),
+                      children: siguiente == null ? _sinProxima(state) : _conProxima(state, siguiente),
+                    ),
                   ),
-                MisReservasError(:final mensaje) => AppErrorWidget(
-                    mensaje: mensaje,
-                    onRetry: () =>
-                        context.read<MisReservasBloc>().add(const MisReservasLoadRequested()),
-                  ),
+                MisReservasError(:final mensaje) =>
+                  SafeArea(child: AppErrorWidget(mensaje: mensaje, onRetry: _pedir)),
                 _ => const Cargando(),
               },
             ),
-          ),
-        ),
+          );
+        },
       );
 
-  Widget _contenido(MisReservasLoaded state) {
-    final todas = [...state.proximas, ...state.pasadas];
-    final marcas = <DateTime, Set<TipoReserva?>>{};
-    for (final r in todas) {
-      if (r.estado == EstadoReserva.cancelada) continue;
-      marcas.putIfAbsent(DateUtils.dateOnly(r.fechaInicio), () => {}).add(r.tipoReserva);
-    }
-    final dia = _dia;
-    final mostradas = dia != null
-        ? todas.where((r) => DateUtils.isSameDay(r.fechaInicio, dia)).toList()
-        : (_pasadas ? state.pasadas : state.proximas);
-
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: 18, bottom: 28),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: margen),
-          child: Text('Reservas', style: Textos.pantalla),
-        ),
-        if (todas.isEmpty)
-          const Vacio(texto: 'Aún no has reservado ninguna jornada.\nBusca una finca en Explorar.')
-        else ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(margen, 14, margen, 18),
-            child: CalendarioMes(
-              marcas: marcas,
-              elegido: dia,
-              mesInicial: state.proximas.firstOrNull?.fechaInicio,
-              sePuede: marcas.containsKey,
-              alElegir: (d) => setState(() => _dia = d == _dia ? null : d),
-            ),
-          ),
-          if (dia != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(margen, 0, margen - 12, 0),
-              child: Row(
-                children: [
-                  Expanded(child: Text(mayuscula(fechaLarga(dia)), style: Textos.seccion)),
-                  TextButton(
-                    onPressed: () => setState(() => _dia = null),
-                    child: const Text('Ver todas'),
-                  ),
-                ],
-              ),
-            )
-          else
-            Pestanas<bool>(
-              opciones: [
-                (false, 'Próximas ${state.proximas.length}'),
-                (true, 'Pasadas ${state.pasadas.length}'),
-              ],
-              elegida: _pasadas,
-              alElegir: (v) => setState(() => _pasadas = v),
-            ),
-          if (mostradas.isEmpty)
-            Vacio(texto: _pasadas ? 'Aquí verás las jornadas terminadas.' : 'No tienes jornadas pendientes.')
-          else
-            for (final r in mostradas) _FilaReserva(key: ValueKey(r.id), reserva: r),
-        ],
-      ],
-    );
-  }
-}
-
-class _FilaReserva extends StatelessWidget {
-  final ReservaModel reserva;
-  const _FilaReserva({super.key, required this.reserva});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: margen),
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Paleta.linea))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  List<Widget> _conProxima(MisReservasLoaded state, ReservaModel r) => [
+        Portada(
+          foto: r.fincaImageUrl,
+          alto: (MediaQuery.sizeOf(context).height * 0.48).clamp(260, 420),
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(width: 92, height: 92, child: FotoFinca(url: reserva.fincaImageUrl)),
-                ),
-                const SizedBox(width: 15),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(reserva.fincaNombre, style: Textos.fuerte.copyWith(fontSize: 17)),
-                      Text(
-                        '${ReservaModel.tipoLabel(reserva.tipoReserva)}, ${fechaLarga(reserva.fechaInicio)}',
-                        style: Textos.suave,
-                      ),
-                      Text(
-                        '${contar(reserva.numeroPersonas, 'persona')}, ${euros(reserva.precioTotal)}',
-                        style: Textos.suave,
-                      ),
-                      const SizedBox(height: 6),
-                      EstadoReservaTexto(reserva),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (reserva.puestos.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                '${reserva.puestos.length == 1 ? 'Tu puesto' : 'Vuestros puestos'}: ${reserva.puestos.join(', ')}',
-                style: Textos.fuerte,
-              ),
-            ],
-            if (_aviso case final texto?) ...[const SizedBox(height: 12), Text(texto)],
-            if (reserva.viva && reserva.instruccionesPago.isNotEmpty && reserva.faltaTotal > 0)
-              Text('Cómo pagar: ${reserva.instruccionesPago}', style: Textos.suave),
-            if (reserva.viva && reserva.contactoTelefono.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  onPressed: () => llamar(context, reserva.contactoTelefono),
-                  icon: const Icon(Iconos.telefono, size: 19),
-                  label: Text('Llamar a ${reserva.contactoNombre}'),
-                ),
-              ),
-            if (reserva.viva) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => _quienViene(context),
-                    child: Text('Quién viene (${reserva.asistentesCompletos} de ${reserva.numeroPersonas})'),
-                  ),
-                  BotonRojo(texto: 'Cancelar', onTap: () => _cancelar(context)),
-                ],
-              ),
-            ],
-            if (reserva.estado == EstadoReserva.completada) ...[
-              const SizedBox(height: 12),
-              if (reserva.tieneValoracion)
-                const Text('Ya has dejado tu reseña.', style: Textos.suave)
-              else
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton(onPressed: () => _valorar(context), child: const Text('Dejar reseña')),
-                ),
-            ],
+            Text(cuantoFalta(r.fechaInicio),
+                style: Textos.pantalla.copyWith(fontSize: 52, height: 1, letterSpacing: -2.2, color: Colors.white)),
+            const SizedBox(height: 10),
+            Text('${ReservaModel.tipoLabel(r.tipoReserva)} en ${r.fincaNombre}',
+                style: Textos.seccion.copyWith(color: Colors.white)),
+            Text('${mayuscula(fechaLarga(r.fechaInicio))}, ${contar(r.numeroPersonas, 'persona')}. '
+                '${r.estado == EstadoReserva.pendiente ? 'Sin confirmar' : 'Confirmada'}'),
           ],
         ),
-      );
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: margen),
+          child: _QueFalta(reserva: r, alQuienViene: () => _quienViene(r), alCancelar: () => _cancelar(r)),
+        ),
+        ..._listas(state, state.proximas.where((x) => x != r).toList(), 'Después'),
+      ];
 
-  /// Lo que hay que saber ahora mismo de esta reserva.
-  String? get _aviso {
-    if (reserva.estado == EstadoReserva.cancelada) {
-      return reserva.canceladaPorFinca ? 'La canceló la finca.' : 'La cancelaste tú.';
-    }
-    if (!reserva.viva) return null;
-    if (reserva.estado == EstadoReserva.pendiente) return 'La finca aún no ha contestado. Te avisaremos por correo.';
-    if (reserva.faltaSenal > 0) return 'Falta la señal: ${euros(reserva.faltaSenal)}.';
-    if (reserva.faltaTotal > 0) return 'Falta por pagar: ${euros(reserva.faltaTotal)}.';
-    return 'Todo pagado.';
+  List<Widget> _sinProxima(MisReservasLoaded state) {
+    final ninguna = state.proximas.isEmpty && state.pasadas.isEmpty;
+    return [
+      Padding(
+        padding: EdgeInsets.fromLTRB(margen, MediaQuery.paddingOf(context).top + 18, margen, 0),
+        child: Text('Reservas', style: Textos.pantalla),
+      ),
+      Vacio(
+        texto: ninguna ? 'Aún no has reservado ninguna jornada.' : 'No tienes ninguna jornada por delante.',
+        accion: ElevatedButton(
+          onPressed: () => context.read<NavigationBloc>().add(const NavigationTabChanged(0)),
+          child: const Text('Buscar jornada'),
+        ),
+      ),
+      ..._listas(state, state.proximas, 'Sin cerrar'),
+    ];
   }
 
-  Future<void> _quienViene(BuildContext context) async {
-    final bloc = context.read<MisReservasBloc>();
-    final guardado = await abrirHoja<bool>(context, QuienVieneSheet(reserva: reserva)) ?? false;
-    if (!guardado) return;
-    bloc.add(const MisReservasLoadRequested());
-    if (context.mounted) avisar(context, 'Datos guardados.');
+  List<Widget> _listas(MisReservasLoaded state, List<ReservaModel> otras, String titulo) {
+    final pasadas = _todasLasPasadas ? state.pasadas : state.pasadas.take(_pasadasALaVista).toList();
+    final calendario = TextButton(
+      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+      onPressed: () => _verCalendario(state),
+      child: const Text('Ver calendario'),
+    );
+    return [
+      if (otras.isNotEmpty) ...[
+        _Titulo(titulo, accion: calendario),
+        for (final r in otras) _FilaReserva(reserva: r, alPulsar: () => _verReserva(r)),
+      ],
+      if (pasadas.isNotEmpty) ...[
+        _Titulo('Pasadas', accion: otras.isEmpty ? calendario : null),
+        for (final r in pasadas)
+          _FilaReserva(
+            reserva: r,
+            alPulsar: () => _verReserva(r),
+            alValorar: r.estado == EstadoReserva.completada && !r.tieneValoracion ? () => _valorar(r) : null,
+          ),
+        if (pasadas.length < state.pasadas.length)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(margen, 8, margen, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => setState(() => _todasLasPasadas = true),
+                child: Text('Ver las ${state.pasadas.length} pasadas'),
+              ),
+            ),
+          ),
+      ],
+    ];
   }
 
-  Future<void> _cancelar(BuildContext context) async {
-    final bloc = context.read<MisReservasBloc>();
+  void _verCalendario(MisReservasLoaded state) => abrirHoja<ReservaModel>(
+        context,
+        _CalendarioSheet(todas: [...state.proximas, ...state.pasadas], proxima: state.proximas.firstOrNull),
+      ).then((r) {
+        if (r != null && mounted) _verReserva(r);
+      });
+
+  /// Cada acción cierra antes la hoja: después de hacerla, sus datos ya no valen.
+  void _verReserva(ReservaModel r) => abrirHoja<VoidCallback>(
+        context,
+        _ReservaSheet(
+          reserva: r,
+          alQuienViene: () => _quienViene(r),
+          alCancelar: () => _cancelar(r),
+          alValorar: () => _valorar(r),
+        ),
+      ).then((accion) {
+        if (mounted) accion?.call();
+      });
+
+  Future<void> _quienViene(ReservaModel reserva) async {
+    final guardado = await abrirHoja<bool>(context, QuienVieneSheet(reserva: reserva, repo: widget.repo)) ?? false;
+    if (!guardado || !mounted) return;
+    _pedir();
+    avisar(context, 'Datos guardados.');
+  }
+
+  Future<void> _cancelar(ReservaModel reserva) async {
+    final bloc = _bloc;
     final texto = switch (reserva) {
       ReservaModel(pagado: 0) => 'La finca recibirá el aviso y tu plaza quedará libre.',
       ReservaModel(enPlazo: true, :final pagado) =>
@@ -242,23 +179,290 @@ class _FilaReserva extends StatelessWidget {
         titulo: '¿Cancelar esta reserva?', texto: texto, accion: 'Cancelar reserva');
     if (!seguro) return;
     try {
-      await ReservasRepository().cancelar(reserva.id);
-      if (context.mounted) avisar(context, 'Reserva cancelada.');
+      await (widget.repo ?? ReservasRepository()).cancelar(reserva.id);
+      if (mounted) avisar(context, 'Reserva cancelada.');
     } catch (e) {
-      if (context.mounted) avisar(context, e.toString(), error: true);
+      if (mounted) avisar(context, e.toString(), error: true);
     }
     bloc.add(const MisReservasLoadRequested());
   }
 
-  void _valorar(BuildContext context) {
-    final bloc = context.read<MisReservasBloc>();
-    abrirHoja<void>(
-      context,
-      _DejarResenaSheet(
-        reservaId: reserva.id,
-        fincaNombre: reserva.fincaNombre,
-        onGuardado: () => bloc.add(const MisReservasLoadRequested()),
-      ),
+  void _valorar(ReservaModel reserva) => abrirHoja<void>(
+        context,
+        _DejarResenaSheet(reservaId: reserva.id, fincaNombre: reserva.fincaNombre, onGuardado: _pedir),
+      );
+}
+
+class _Titulo extends StatelessWidget {
+  final String texto;
+  final Widget? accion;
+  const _Titulo(this.texto, {this.accion});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(margen, 22, margen, 6),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          children: [Text(texto, style: Textos.seccion), ?accion],
+        ),
+      );
+}
+
+class _FilaReserva extends StatelessWidget {
+  final ReservaModel reserva;
+  final VoidCallback alPulsar;
+  final VoidCallback? alValorar;
+  const _FilaReserva({required this.reserva, required this.alPulsar, this.alValorar});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: alPulsar,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: margen),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Paleta.linea))),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Dia(reserva.fechaInicio, debajo: mesCorto(reserva.fechaInicio), letra: 26),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${ReservaModel.tipoLabel(reserva.tipoReserva)} en ${reserva.fincaNombre}',
+                        style: Textos.fuerte.copyWith(fontSize: 17)),
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: '${contar(reserva.numeroPersonas, 'persona')}. '),
+                        _situacion,
+                      ]),
+                      style: Textos.suave,
+                    ),
+                    if (alValorar != null)
+                      TextButton(
+                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                        onPressed: alValorar,
+                        child: const Text('Dejar reseña'),
+                      ),
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 4, left: 8),
+                child: Icon(Iconos.siguiente, size: 18, color: Paleta.tinta2),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  TextSpan get _situacion => switch (reserva.estado) {
+        EstadoReserva.pendiente => const TextSpan(text: 'Sin confirmar', style: Textos.urgente),
+        EstadoReserva.confirmada when reserva.viva && reserva.faltaSenal > 0 =>
+          const TextSpan(text: 'Falta la señal', style: Textos.urgente),
+        EstadoReserva.confirmada => const TextSpan(text: 'Confirmada'),
+        EstadoReserva.enCurso => const TextSpan(text: 'En curso'),
+        EstadoReserva.completada => const TextSpan(text: 'Completada'),
+        EstadoReserva.cancelada => TextSpan(text: reserva.canceladaPorFinca ? 'La canceló la finca' : 'La cancelaste'),
+      };
+}
+
+/// Lo que queda por hacer en una reserva que aún está por delante, y a quién llamar.
+class _QueFalta extends StatelessWidget {
+  final ReservaModel reserva;
+  final VoidCallback alQuienViene;
+  final VoidCallback alCancelar;
+  const _QueFalta({required this.reserva, required this.alQuienViene, required this.alCancelar});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = reserva;
+    final listos = r.asistentesCompletos;
+    final faltan = listos < r.numeroPersonas;
+    final llegar = OutlinedButton.icon(
+      onPressed: () => comoLlegar(context, r.fincaPunto, '${r.fincaNombre}, ${r.ubicacion}'),
+      icon: const Icon(Iconos.lugar, size: 20),
+      label: const Text('Cómo llegar'),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (r.puestos.isNotEmpty)
+          _Tarea('${r.puestos.length == 1 ? 'Tu puesto' : 'Vuestros puestos'}: ${r.puestos.join(', ')}'),
+        if (r.estado == EstadoReserva.pendiente)
+          const _Tarea('La finca aún no ha contestado', detalle: 'Te avisaremos por correo.')
+        else if (r.faltaTotal > 0)
+          _Tarea(
+            r.faltaSenal > 0
+                ? 'Falta la señal: ${euros(r.faltaSenal)}'
+                : 'Falta por pagar: ${euros(r.faltaTotal)}',
+            detalle: r.instruccionesPago,
+            accion: r.instruccionesPago.isEmpty
+                ? null
+                : OutlinedButton(onPressed: () => _copiar(context), child: const Text('Copiar')),
+          )
+        else
+          const _Tarea('Todo pagado'),
+        _Tarea(
+          faltan ? 'Falta decir quién viene' : 'Ya has dicho quién viene',
+          detalle: [
+            if (r.numeroPersonas > 1) '$listos de ${r.numeroPersonas}',
+            if (faltan) r.caza ? 'Nombre, DNI, licencia y seguro' : 'Nombre y DNI',
+          ].join('. '),
+          accion: faltan
+              ? ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    textStyle: Theme.of(context).outlinedButtonTheme.style?.textStyle?.resolve({}),
+                  ),
+                  onPressed: alQuienViene,
+                  child: const Text('Rellenar'),
+                )
+              : OutlinedButton(onPressed: alQuienViene, child: const Text('Cambiar')),
+        ),
+        const SizedBox(height: 16),
+        if (r.contactoTelefono.isEmpty)
+          llegar
+        else
+          DosBotones(
+            OutlinedButton.icon(
+              onPressed: () => llamar(context, r.contactoTelefono),
+              icon: const Icon(Iconos.telefono, size: 20),
+              label: const Text('Llamar'),
+            ),
+            llegar,
+          ),
+        const SizedBox(height: 4),
+        Align(
+          child: TextButton(
+            style: TextButton.styleFrom(foregroundColor: Paleta.rojo),
+            onPressed: alCancelar,
+            child: const Text('Cancelar la reserva'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _copiar(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: reserva.instruccionesPago));
+    if (context.mounted) avisar(context, 'Copiado.');
+  }
+}
+
+class _Tarea extends StatelessWidget {
+  final String texto;
+  final String detalle;
+  final Widget? accion;
+  const _Tarea(this.texto, {this.detalle = '', this.accion});
+
+  @override
+  Widget build(BuildContext context) {
+    final letraGrande = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final textos = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(texto, style: Textos.fuerte.copyWith(fontSize: 17)),
+        if (detalle.isNotEmpty) Text(detalle, style: Textos.suave),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 15),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Paleta.linea))),
+      child: letraGrande
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [textos, if (accion != null) ...[const SizedBox(height: 8), accion!]],
+            )
+          : Row(children: [Expanded(child: textos), if (accion != null) ...[const SizedBox(width: 14), accion!]]),
+    );
+  }
+}
+
+class _ReservaSheet extends StatelessWidget {
+  final ReservaModel reserva;
+  final VoidCallback alQuienViene;
+  final VoidCallback alCancelar;
+  final VoidCallback alValorar;
+  const _ReservaSheet({
+    required this.reserva,
+    required this.alQuienViene,
+    required this.alCancelar,
+    required this.alValorar,
+  });
+
+  @override
+  Widget build(BuildContext context) => HojaInferior(
+        titulo: reserva.fincaNombre,
+        subtitulo: '${ReservaModel.tipoLabel(reserva.tipoReserva)}, ${fechaLarga(reserva.fechaInicio)}. '
+            '${contar(reserva.numeroPersonas, 'persona')}, ${euros(reserva.precioTotal)}',
+        children: [
+          Align(alignment: Alignment.centerLeft, child: EstadoReservaTexto(reserva)),
+          const SizedBox(height: 4),
+          if (reserva.viva)
+            _QueFalta(
+              reserva: reserva,
+              alQuienViene: () => Navigator.pop(context, alQuienViene),
+              alCancelar: () => Navigator.pop(context, alCancelar),
+            )
+          else if (reserva.estado == EstadoReserva.cancelada)
+            Text(reserva.canceladaPorFinca ? 'La canceló la finca.' : 'La cancelaste tú.', style: Textos.suave)
+          else if (reserva.estado == EstadoReserva.completada) ...[
+            const SizedBox(height: 8),
+            if (reserva.tieneValoracion)
+              const Text('Ya has dejado tu reseña.', style: Textos.suave)
+            else
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context, alValorar),
+                child: const Text('Dejar reseña'),
+              ),
+          ],
+        ],
+      );
+}
+
+/// Al cerrarse devuelve la reserva que se ha tocado.
+class _CalendarioSheet extends StatefulWidget {
+  final List<ReservaModel> todas;
+  final ReservaModel? proxima;
+  const _CalendarioSheet({required this.todas, this.proxima});
+
+  @override
+  State<_CalendarioSheet> createState() => _CalendarioSheetState();
+}
+
+class _CalendarioSheetState extends State<_CalendarioSheet> {
+  DateTime? _dia;
+
+  @override
+  Widget build(BuildContext context) {
+    final porDia = <DateTime, List<ReservaModel>>{};
+    for (final r in widget.todas) {
+      if (r.estado == EstadoReserva.cancelada) continue;
+      porDia.putIfAbsent(DateUtils.dateOnly(r.fechaInicio), () => []).add(r);
+    }
+    return HojaInferior(
+      titulo: 'Tus jornadas',
+      children: [
+        CalendarioMes(
+          marcas: porDia.map((dia, rs) => MapEntry(dia, {for (final r in rs) r.tipoReserva})),
+          elegido: _dia,
+          mesInicial: widget.proxima?.fechaInicio ?? porDia.keys.firstOrNull,
+          sePuede: porDia.containsKey,
+          alElegir: (d) => setState(() => _dia = d == _dia ? null : d),
+        ),
+        const SizedBox(height: 12),
+        for (final r in porDia[_dia] ?? const <ReservaModel>[])
+          Linea(
+            icono: Iconos.calendario,
+            texto: '${ReservaModel.tipoLabel(r.tipoReserva)} en ${r.fincaNombre}',
+            detalle: mayuscula(fechaLarga(r.fechaInicio)),
+            alPulsar: () => Navigator.pop(context, r),
+          ),
+      ],
     );
   }
 }

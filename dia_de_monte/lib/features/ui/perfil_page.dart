@@ -81,17 +81,18 @@ class _PerfilView extends StatelessWidget {
               const SizedBox(height: 6),
               Text('$reservas y $resenas desde ${user.fechaRegistro.year}',
                   style: Textos.suave.copyWith(fontSize: 16)),
-              const SizedBox(height: 22),
-              Linea(icono: Iconos.correo, texto: user.email),
-              if (user.telefono != null) Linea(icono: Iconos.telefono, texto: user.telefono!),
-              if (user.ubicacion != null) Linea(icono: Iconos.lugar, texto: user.ubicacion!),
-              const Divider(),
-              const SizedBox(height: 28),
-              Linea(
-                icono: Iconos.editar,
-                texto: 'Editar mis datos',
-                alPulsar: () => _editar(context, user),
+              const SizedBox(height: 18),
+              for (final dato in [user.email, user.telefono, user.ubicacion])
+                if (dato != null && dato.isNotEmpty) Text(dato),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  onPressed: () => _editar(context, user),
+                  child: const Text('Editar mis datos'),
+                ),
               ),
+              const SizedBox(height: 30),
               Linea(
                 icono: Iconos.finca,
                 texto: 'Mis fincas',
@@ -106,38 +107,22 @@ class _PerfilView extends StatelessWidget {
                 alPulsar: () => _abrir(context, const MisResenasPage()),
               ),
               Linea(
-                icono: Iconos.privacidad,
-                texto: 'Condiciones de uso',
-                alPulsar: () => abrirWeb(context, '/condiciones'),
-              ),
-              Linea(
-                icono: Iconos.privacidad,
-                texto: 'Política de privacidad',
-                alPulsar: () => abrirWeb(context, '/privacidad'),
-              ),
-              Linea(
-                icono: Iconos.autoria,
-                texto: 'Autores de las fotos y los mapas',
-                alPulsar: () => _abrir(context, const CreditosPage()),
+                icono: Iconos.salir,
+                texto: 'Cerrar sesión',
+                alPulsar: () => context.read<AuthBloc>().add(const AuthLogoutRequested()),
               ),
               const Divider(),
-              const SizedBox(height: 20),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => context.read<AuthBloc>().add(const AuthLogoutRequested()),
-                  icon: const Icon(Iconos.salir, size: 19),
-                  label: const Text('Cerrar sesión'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  style: TextButton.styleFrom(foregroundColor: Paleta.rojo),
-                  onPressed: () => abrirHoja<void>(context, const _BorrarCuentaSheet()),
-                  child: const Text('Borrar mi cuenta'),
-                ),
+              const SizedBox(height: 26),
+              // Hay que tenerlo, pero casi nunca se busca: va junto y en pequeño.
+              Wrap(
+                spacing: 20,
+                children: [
+                  _menor('Condiciones de uso', () => abrirWeb(context, '/condiciones')),
+                  _menor('Privacidad', () => abrirWeb(context, '/privacidad')),
+                  _menor('Autores de fotos y mapas', () => _abrir(context, const CreditosPage())),
+                  _menor('Borrar mi cuenta', () => abrirHoja<void>(context, const _BorrarCuentaSheet()),
+                      color: Paleta.rojo),
+                ],
               ),
             ],
           ),
@@ -145,6 +130,12 @@ class _PerfilView extends StatelessWidget {
       ),
     );
   }
+
+  Widget _menor(String texto, VoidCallback alPulsar, {Color color = Paleta.tinta2}) => TextButton(
+        style: TextButton.styleFrom(foregroundColor: color, padding: EdgeInsets.zero),
+        onPressed: alPulsar,
+        child: Text(texto),
+      );
 
   /// Al volver se piden los datos otra vez: puede haber fincas o reseñas nuevas.
   Future<void> _abrir(BuildContext context, Widget pagina) async {

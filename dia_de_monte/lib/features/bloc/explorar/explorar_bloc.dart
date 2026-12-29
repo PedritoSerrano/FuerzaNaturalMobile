@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dia_de_monte/core/models/finca_model.dart';
+import 'package:dia_de_monte/core/models/jornada_model.dart';
 import 'package:dia_de_monte/core/models/reserva_model.dart';
 import 'package:dia_de_monte/core/services/fincas_repository.dart';
 
@@ -20,7 +22,9 @@ class ExplorarBloc extends Bloc<ExplorarEvent, ExplorarState> {
     on<ExplorarFiltrosChanged>((event, emit) {
       _filtros = event.cambiar(_filtros);
       final actual = state;
-      if (actual is ExplorarLoaded) emit(ExplorarLoaded(todas: actual.todas, filtros: _filtros));
+      if (actual is ExplorarLoaded) {
+        emit(ExplorarLoaded(todas: actual.todas, jornadas: actual.jornadas, filtros: _filtros));
+      }
     });
   }
 
@@ -30,7 +34,7 @@ class ExplorarBloc extends Bloc<ExplorarEvent, ExplorarState> {
   ) async {
     if (state is! ExplorarLoaded) emit(const ExplorarLoading());
     try {
-      final fincas = await _repo.getFincas();
+      final (fincas, jornadas) = await (_repo.getFincas(), _repo.getTodasLasJornadas()).wait;
       emit(ExplorarLoaded(
         todas: [
           for (final f in fincas)
@@ -38,8 +42,12 @@ class ExplorarBloc extends Bloc<ExplorarEvent, ExplorarState> {
                 (currentUserId == null || f.propietarioId != currentUserId))
               f,
         ],
+        jornadas: jornadas,
         filtros: _filtros,
       ));
+    } on ParallelWaitError catch (e) {
+      final fallos = e.errors as (AsyncError?, AsyncError?);
+      emit(ExplorarError('${(fallos.$1 ?? fallos.$2)!.error}'));
     } catch (e) {
       emit(ExplorarError(e.toString()));
     }

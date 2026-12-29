@@ -31,6 +31,9 @@ class _HojaReservaState extends State<HojaReserva> {
   final _notas = TextEditingController();
   List<JornadaModel> _jornadas = const [];
   bool _listo = false;
+
+  /// Si ya se viene con el día elegido, el calendario solo sale al pedirlo.
+  late bool _conCalendario = widget.inicial == null;
   late DateTime? _fecha = widget.inicial?.fecha;
   late TipoReserva _tipo = widget.inicial?.tipo ?? TipoReserva.rececho;
   int _personas = 1;
@@ -105,12 +108,12 @@ class _HojaReservaState extends State<HojaReserva> {
       if (!j.completa) marcas.putIfAbsent(j.fecha, () => {}).add(j.tipo);
     }
     return HojaInferior(
-      titulo: 'Elige el día',
+      titulo: _conCalendario ? 'Elige el día' : 'Pedir reserva',
       subtitulo: widget.finca.nombre,
       children: [
         if (!_listo)
           const SizedBox(height: 340, child: Cargando())
-        else
+        else if (_conCalendario)
           CalendarioMes(
             marcas: marcas,
             elegido: _fecha,
@@ -119,7 +122,7 @@ class _HojaReservaState extends State<HojaReserva> {
                 widget.finca.admitePeticiones ? !dia.isBefore(hoy()) : marcas.containsKey(dia),
             alElegir: _elegirDia,
           ),
-        if (_listo && !widget.finca.admitePeticiones) ...[
+        if (_listo && _conCalendario && !widget.finca.admitePeticiones) ...[
           const SizedBox(height: 12),
           Text(
             marcas.isEmpty
@@ -145,12 +148,27 @@ class _HojaReservaState extends State<HojaReserva> {
     final jornada = _de(_tipo);
     final completa = _tope == 0;
     return [
-      const SizedBox(height: 20),
-      Text(mayuscula(fechaLarga(_fecha!)), style: Textos.seccion),
-      const SizedBox(height: 10),
-      for (final tipo in TipoReserva.values)
-        if (widget.finca.admitePeticiones || _de(tipo) != null) _opcion(tipo),
-      const Divider(),
+      if (_conCalendario) ...[
+        const SizedBox(height: 20),
+        Text(mayuscula(fechaLarga(_fecha!)), style: Textos.seccion),
+        const SizedBox(height: 10),
+        for (final tipo in TipoReserva.values)
+          if (widget.finca.admitePeticiones || _de(tipo) != null) _opcion(tipo),
+        const Divider(),
+      ] else ...[
+        Text('${ReservaModel.tipoLabel(_tipo)}, ${fechaLarga(_fecha!)}', style: Textos.seccion),
+        const SizedBox(height: 4),
+        Text('${euros(_precio)} por persona${jornada == null ? '' : '. ${jornada.plazas}'}', style: Textos.suave),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            onPressed: () => setState(() => _conCalendario = true),
+            child: const Text('Cambiar el día'),
+          ),
+        ),
+        const Divider(),
+      ],
       if (jornada != null)
         for (final (nombre, valor) in jornada.ficha.datos) _dato(nombre, valor),
       if (jornada == null) ...[

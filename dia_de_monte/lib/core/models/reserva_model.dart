@@ -1,6 +1,7 @@
 import 'package:dia_de_monte/core/formato.dart';
 import 'package:dia_de_monte/core/models/asistente_model.dart';
 import 'package:dia_de_monte/core/models/finca_model.dart';
+import 'package:latlong2/latlong.dart';
 
 enum EstadoReserva {
   pendiente,
@@ -14,6 +15,7 @@ enum TipoReserva { monteria, rececho, visita }
 
 class ReservaModel {
   final String id;
+  final String eventoId;
   final String clienteId;
   final String clienteNombre;
   final String fincaId;
@@ -21,6 +23,7 @@ class ReservaModel {
   final String fincaProvincia;
   final String fincaPais;
   final String? fincaImageUrl;
+  final LatLng? fincaPunto;
   final DateTime fechaInicio;
   final DateTime fechaFin;
   final int numeroDias;
@@ -54,6 +57,7 @@ class ReservaModel {
 
   const ReservaModel({
     required this.id,
+    this.eventoId = '',
     required this.clienteId,
     required this.clienteNombre,
     required this.fincaId,
@@ -61,6 +65,7 @@ class ReservaModel {
     this.fincaProvincia = '',
     this.fincaPais = '',
     this.fincaImageUrl,
+    this.fincaPunto,
     required this.fechaInicio,
     required this.fechaFin,
     required this.numeroDias,
@@ -173,6 +178,7 @@ class ReservaModel {
 
     return ReservaModel(
       id: json['id']?.toString() ?? '0',
+      eventoId: (json['id_evento'] ?? evento?['id'] ?? '').toString(),
       
       clienteId: (json['id_usuario'] ?? json['clienteId'] ?? json['cliente_id'] ?? json['user_id'] ?? '0').toString(),
       clienteNombre: usuario != null
@@ -184,6 +190,9 @@ class ReservaModel {
       fincaProvincia: provFromUbicacion(fincaMap),
       fincaPais: (fincaMap?['pais'] ?? '').toString(),
       fincaImageUrl: fincaImage(fincaMap) ?? json['fincaImageUrl']?.toString() ?? json['finca_image_url']?.toString(),
+      fincaPunto: fincaMap?['latitud'] == null || fincaMap?['longitud'] == null
+          ? null
+          : LatLng(_d(fincaMap!['latitud']), _d(fincaMap['longitud'])),
       
       fechaInicio: _dt(evento?['fecha_inicio'] ?? json['fechaInicio'] ?? json['fecha_inicio']),
       fechaFin: _dt(evento?['fecha_fin'] ?? json['fechaFin'] ?? json['fecha_fin']),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dia_de_monte/core/formato.dart';
 import 'package:dia_de_monte/core/models/finca_model.dart';
+import 'package:dia_de_monte/core/models/jornada_model.dart';
 import 'package:dia_de_monte/core/models/reserva_model.dart';
 import 'package:dia_de_monte/core/theme/app_theme.dart';
 import 'package:dia_de_monte/core/theme/iconos.dart';
@@ -68,20 +69,6 @@ class _ExplorarPageState extends State<ExplorarPage> {
               ),
             ),
           ),
-          floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-          floatingActionButton: BlocBuilder<ExplorarBloc, ExplorarState>(
-            builder: (_, state) => state is ExplorarLoaded && state.mostradas.isNotEmpty && !_enMapa
-                ? ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Paleta.tinta,
-                      minimumSize: const Size(0, 48),
-                    ),
-                    onPressed: () => setState(() => _enMapa = true),
-                    icon: const Icon(Iconos.mapa, size: 20),
-                    label: const Text('Ver en el mapa'),
-                  )
-                : const SizedBox.shrink(),
-          ),
         ),
       );
 
@@ -93,7 +80,26 @@ class _ExplorarPageState extends State<ExplorarPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(margen, 12, margen, 4),
+          padding: const EdgeInsets.fromLTRB(margen, 8, margen, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Image.asset('assets/dia_de_monte_horizontal.png', height: 29, semanticLabel: 'Día de Monte'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _enMapa = !_enMapa),
+                icon: Icon(_enMapa ? Iconos.lista : Iconos.mapa, size: 20),
+                label: Text(_enMapa ? 'Lista' : 'Mapa'),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(margen, 10, margen, 2),
           child: TextField(
             controller: _buscador,
             textInputAction: TextInputAction.search,
@@ -148,7 +154,7 @@ class _ExplorarPageState extends State<ExplorarPage> {
       return Center(
         child: state.filtros.hay
             ? Vacio(
-                texto: 'Ninguna finca coincide con lo que buscas.',
+                texto: 'Nada coincide con lo que buscas.',
                 accion: OutlinedButton(
                   onPressed: _quitarFiltros,
                   child: const Text('Quitar los filtros'),
@@ -164,26 +170,111 @@ class _ExplorarPageState extends State<ExplorarPage> {
         // Al cambiar los resultados el mapa se vuelve a encuadrar.
         key: ValueKey(fincas.map((f) => f.id).join(',')),
         fincas: fincas,
-        alVolver: () => setState(() => _enMapa = false),
       );
     }
+    final filas = _filas(state);
     return RefreshIndicator(
       color: Paleta.tinta,
       onRefresh: _recargar,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(margen, 18, margen, 90),
-        itemCount: fincas.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 28),
-        itemBuilder: (_, i) => _FilaFinca(finca: fincas[i]),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(margen, 0, margen, 28),
+        itemCount: filas.length,
+        itemBuilder: (_, i) => filas[i],
       ),
     );
   }
+
+  /// Los días por meses y, al final, las fincas que no tienen ninguno abierto.
+  List<Widget> _filas(ExplorarLoaded state) {
+    final meses = <DateTime, List<(JornadaModel, FincaModel)>>{};
+    for (final abierta in state.abiertas) {
+      final fecha = abierta.$1.fecha;
+      meses.putIfAbsent(DateTime(fecha.year, fecha.month), () => []).add(abierta);
+    }
+    return [
+      for (final MapEntry(key: mes, value: dias) in meses.entries) ...[
+        _Encabezado(mesYAno(mes), '${contar(dias.length, 'jornada')} con plaza'),
+        for (final (jornada, finca) in dias) _FilaJornada(jornada: jornada, finca: finca),
+      ],
+      if (state.sinDia.isNotEmpty) ...[
+        _Encabezado('Más fincas', state.filtros.hay ? 'Sin jornada que coincida' : 'Sin jornada con plaza'),
+        for (final finca in state.sinDia) _FilaFinca(finca: finca),
+      ],
+    ];
+  }
 }
 
-void _abrir(BuildContext context, FincaModel finca) => Navigator.push(
+void _abrir(BuildContext context, FincaModel finca, [JornadaModel? jornada]) => Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => DetalleFincaPage(finca: finca)),
+      MaterialPageRoute<void>(builder: (_) => DetalleFincaPage(finca: finca, inicial: jornada)),
     );
+
+class _Encabezado extends StatelessWidget {
+  final String titulo;
+  final String detalle;
+  const _Encabezado(this.titulo, this.detalle);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 12),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          children: [Text(titulo, style: Textos.seccion), Text(detalle, style: Textos.suave)],
+        ),
+      );
+}
+
+class _FilaJornada extends StatelessWidget {
+  final JornadaModel jornada;
+  final FincaModel finca;
+  const _FilaJornada({required this.jornada, required this.finca});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _abrir(context, finca, jornada),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Dia(jornada.fecha, debajo: diaCorto(jornada.fecha), letra: 34),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: AspectRatio(aspectRatio: 15 / 7, child: FotoFinca(url: finca.imageUrl)),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Text(jornada.titulo, style: Textos.fuerte.copyWith(fontSize: 17))),
+                        const SizedBox(width: 12),
+                        Text(euros(jornada.precio), style: Textos.fuerte),
+                      ],
+                    ),
+                    Text('${finca.nombre}, ${finca.provincia}', style: Textos.suave),
+                    Text.rich(
+                      TextSpan(children: [
+                        if (jornada.resumen.isNotEmpty) TextSpan(text: '${jornada.resumen}. '),
+                        TextSpan(text: jornada.plazas, style: jornada.plazasLibres == 1 ? Textos.urgente : null),
+                      ]),
+                      style: Textos.suave,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
 
 class _FilaFinca extends StatelessWidget {
   final FincaModel finca;
@@ -191,21 +282,21 @@ class _FilaFinca extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         onTap: () => _abrir(context, finca),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 4 / 3,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: FotoFinca(url: finca.imageUrl),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox.square(dimension: 84, child: FotoFinca(url: finca.imageUrl)),
               ),
-            ),
-            const SizedBox(height: 12),
-            _Datos(finca: finca, conEspecies: true),
-          ],
+              const SizedBox(width: 14),
+              Expanded(child: _Datos(finca: finca, conEspecies: true)),
+            ],
+          ),
         ),
       );
 }
@@ -248,8 +339,7 @@ class _Datos extends StatelessWidget {
 
 class _MapaFincas extends StatefulWidget {
   final List<FincaModel> fincas;
-  final VoidCallback alVolver;
-  const _MapaFincas({super.key, required this.fincas, required this.alVolver});
+  const _MapaFincas({super.key, required this.fincas});
 
   @override
   State<_MapaFincas> createState() => _MapaFincasState();
@@ -272,7 +362,7 @@ class _MapaFincasState extends State<_MapaFincas> {
         Positioned.fill(
           child: Mapa(
             puntos: [for (final f in situadas) f.punto!],
-            margenes: const EdgeInsets.fromLTRB(56, 70, 56, 210),
+            margenes: const EdgeInsets.fromLTRB(56, 70, 56, 150),
             marcas: [
               for (final f in orden)
                 marca(
@@ -292,18 +382,6 @@ class _MapaFincasState extends State<_MapaFincas> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Paleta.tinta,
-                    minimumSize: const Size(0, 48),
-                  ),
-                  onPressed: widget.alVolver,
-                  icon: const Icon(Iconos.lista, size: 20),
-                  label: const Text('Ver la lista'),
-                ),
-              ),
-              const SizedBox(height: 12),
               if (_elegida case final finca?)
                 Material(
                   color: Colors.white,

@@ -75,6 +75,7 @@ flutter:
 
   assets:
     - assets/dia_de_monte.png
+    - assets/dia_de_monte_horizontal.png
     - assets/fotos/ciervo.jpg
 
   fonts:

@@ -9,11 +9,15 @@ class JornadaPropia {
   final String id;
   final String fincaId;
   final String fincaNombre;
+  final String? foto;
   final TipoReserva tipo;
   final DateTime fecha;
   final double precio;
   final int plazas;
   final int ocupadas;
+
+  /// De las ocupadas, las que aún esperan respuesta.
+  final int pedidas;
   final bool cancelada;
   final FichaJornada ficha;
 
@@ -21,16 +25,25 @@ class JornadaPropia {
     required this.id,
     required this.fincaId,
     required this.fincaNombre,
+    this.foto,
     required this.tipo,
     required this.fecha,
     required this.precio,
     required this.plazas,
     this.ocupadas = 0,
+    this.pedidas = 0,
     this.cancelada = false,
     this.ficha = const FichaJornada(),
   });
 
-  factory JornadaPropia.fromJson(Map<String, dynamic> json) => JornadaPropia(
+  factory JornadaPropia.fromJson(Map<String, dynamic> json) {
+    int personas(bool Function(dynamic estado) cuenta) => [
+          for (final r in json['reservas'] as List? ?? const [])
+            if (cuenta(r['estado'])) (r['numero_personas'] as num?)?.toInt() ?? 1,
+        ].fold(0, (suma, n) => suma + n);
+    final fotos = (json['finca'] as Map?)?['imagenes'];
+
+    return JornadaPropia(
         id: json['id'].toString(),
         fincaId: json['id_finca'].toString(),
         fincaNombre: (json['finca'] as Map?)?['nombre']?.toString() ?? '',
@@ -40,11 +53,11 @@ class JornadaPropia {
         plazas: (json['plazas_max'] as num?)?.toInt() ?? 0,
         cancelada: json['estado'] == 'cancelado',
         ficha: FichaJornada.fromJson(json),
-        ocupadas: [
-          for (final r in json['reservas'] as List? ?? const [])
-            if (r['estado'] != 'cancelada') (r['numero_personas'] as num?)?.toInt() ?? 1,
-        ].fold(0, (suma, n) => suma + n),
+        foto: fotos is List && fotos.isNotEmpty ? FincaModel.urlImagen(fotos.first.toString()) : null,
+        ocupadas: personas((estado) => estado != 'cancelada'),
+        pedidas: personas((estado) => estado == 'pendiente'),
       );
+  }
 
   String get nombre => '${ReservaModel.tipoLabel(tipo)} en $fincaNombre';
 

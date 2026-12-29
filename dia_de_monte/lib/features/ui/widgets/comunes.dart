@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:dia_de_monte/core/config/api_config.dart';
+import 'package:dia_de_monte/core/formato.dart';
 import 'package:dia_de_monte/core/models/reserva_model.dart';
 import 'package:dia_de_monte/core/theme/app_theme.dart';
 import 'package:dia_de_monte/core/theme/iconos.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Margen lateral de todas las pantallas.
@@ -27,18 +29,23 @@ class BotonAtras extends StatelessWidget {
 /// Foto de una finca, o un hueco gris si no tiene o no se puede cargar.
 class FotoFinca extends StatelessWidget {
   final String? url;
-  const FotoFinca({super.key, required this.url});
 
-  static const _hueco = ColoredBox(
-    color: Paleta.linea,
-    child: Center(child: Icon(Iconos.finca, size: 30, color: Paleta.tinta2)),
-  );
+  /// Lo que se ve mientras carga o si no hay foto. Oscuro si lleva texto blanco encima.
+  final Color fondo;
+  const FotoFinca({super.key, required this.url, this.fondo = Paleta.linea});
+
+  Widget get _hueco => ColoredBox(
+        color: fondo,
+        child: fondo == Paleta.linea
+            ? const Center(child: Icon(Iconos.finca, size: 30, color: Paleta.tinta2))
+            : const SizedBox.expand(),
+      );
 
   @override
   Widget build(BuildContext context) {
     if (url == null || url!.isEmpty) return _hueco;
     return ColoredBox(
-      color: Paleta.linea,
+      color: fondo,
       child: Image.network(
         url!,
         fit: BoxFit.cover,
@@ -57,6 +64,146 @@ class FotoFinca extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Foto de lado a lado, también por detrás de la barra de estado, con texto blanco encima.
+class Portada extends StatelessWidget {
+  final String? foto;
+  final double alto;
+  final List<Widget> children;
+  const Portada({super.key, required this.foto, required this.alto, required this.children});
+
+  static const _sombra = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0x6B0A0D0E), Color(0x260A0D0E), Color(0x800A0D0E), Color(0xDB0A0D0E)],
+    stops: [0, 0.26, 0.58, 0.9],
+  );
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        children: [
+          Positioned.fill(child: FotoFinca(url: foto, fondo: Paleta.tinta2)),
+          const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: _sombra))),
+          Container(
+            width: double.infinity,
+            constraints: BoxConstraints(minHeight: alto),
+            alignment: Alignment.bottomLeft,
+            // Con la letra muy grande crece hacia abajo y nunca tapa la hora.
+            padding: EdgeInsets.fromLTRB(margen, MediaQuery.paddingOf(context).top + 20, margen, 20),
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(color: Colors.white),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ),
+          ),
+        ],
+      );
+}
+
+/// El número del día en grande y, debajo, el mes o el día de la semana.
+class Dia extends StatelessWidget {
+  final DateTime fecha;
+  final String debajo;
+  final double letra;
+  const Dia(this.fecha, {super.key, required this.debajo, this.letra = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    // Es ya muy grande: con la letra del móvil al doble dejaría sin sitio al resto.
+    final escala = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+    return Semantics(
+      label: fechaLarga(fecha),
+      excludeSemantics: true,
+      child: SizedBox(
+        width: escala.scale(54),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${fecha.day}',
+                textScaler: escala,
+                style: Textos.pantalla.copyWith(fontSize: letra, height: 1, letterSpacing: -letra / 25)),
+            const SizedBox(height: 4),
+            Text(debajo, textScaler: escala, style: Textos.suave.copyWith(height: 1.1)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Un cuadrito por plaza: lleno si está ocupada, naranja si es la que se está pidiendo.
+class Plazas extends StatelessWidget {
+  final int total;
+  final int ocupadas;
+  final int pedidas;
+  final bool sobreFoto;
+  const Plazas({super.key, required this.total, required this.ocupadas, this.pedidas = 0, this.sobreFoto = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final lleno = sobreFoto ? Colors.white : Paleta.tinta;
+    final vacio = sobreFoto ? Colors.white : Paleta.borde;
+    // En una montería grande serían demasiados: se resume en una barra.
+    if (total > 20) {
+      return ExcludeSemantics(
+        child: Container(
+          width: 130,
+          height: 12,
+          clipBehavior: Clip.antiAlias,
+          foregroundDecoration:
+              BoxDecoration(border: Border.all(color: vacio, width: 1.5), borderRadius: BorderRadius.circular(3)),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(3)),
+          child: Row(
+            children: [
+              for (final (cuantas, color) in [
+                (ocupadas, lleno),
+                (pedidas, Paleta.naranja),
+                (total - ocupadas - pedidas, Colors.transparent),
+              ])
+                if (cuantas > 0) Expanded(flex: cuantas, child: SizedBox.expand(child: ColoredBox(color: color))),
+            ],
+          ),
+        ),
+      );
+    }
+    return ExcludeSemantics(
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (var i = 0; i < total; i++)
+            Container(
+              width: 15,
+              height: 15,
+              decoration: BoxDecoration(
+                color: i < ocupadas ? lleno : (i < ocupadas + pedidas ? Paleta.naranja : null),
+                borderRadius: BorderRadius.circular(3),
+                border: i < ocupadas + pedidas ? null : Border.all(color: vacio, width: 1.5),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Dos botones a partes iguales, o uno debajo del otro si la letra es grande.
+class DosBotones extends StatelessWidget {
+  final Widget primero;
+  final Widget segundo;
+  const DosBotones(this.primero, this.segundo, {super.key});
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) > 1.3
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [segundo, const SizedBox(height: 8), primero],
+        )
+      : Row(children: [Expanded(child: primero), const SizedBox(width: 10), Expanded(child: segundo)]);
 }
 
 enum Tono { bien, espera, mal, neutro }
@@ -358,6 +505,16 @@ Future<void> llamar(BuildContext context, String telefono) =>
 /// Abre la conversación con el mensaje ya escrito.
 Future<void> escribirWhatsapp(BuildContext context, String numero, String mensaje) => _abrirFuera(
     context, Uri.https('wa.me', '/$numero', {'text': mensaje}), 'Escribe por WhatsApp al +$numero');
+
+/// La finca en la aplicación de mapas del móvil. Sin punto exacto, se busca por su nombre.
+Future<void> comoLlegar(BuildContext context, LatLng? punto, String lugar) => _abrirFuera(
+      context,
+      Uri.https('www.google.com', '/maps/search/', {
+        'api': '1',
+        'query': punto == null ? lugar : '${punto.latitude},${punto.longitude}',
+      }),
+      'No se ha podido abrir el mapa.',
+    );
 
 /// Páginas que solo están en la web: condiciones y privacidad.
 Future<void> abrirWeb(BuildContext context, String ruta) =>

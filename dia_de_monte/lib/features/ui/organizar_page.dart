@@ -51,36 +51,87 @@ class _OrganizarPageState extends State<OrganizarPage> {
         if (aviso != null && mounted) avisar(context, aviso);
       });
 
+  void _asistentes(JornadaPropia j) => Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => AsistentesPage(jornada: j, repo: _cubit.repo)),
+      );
+
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
-        child: Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: BlocBuilder<OrganizarCubit, OrganizarState>(
-              builder: (context, state) => state.error != null
-                  ? AppErrorWidget(mensaje: state.error!, onRetry: _cubit.cargar)
-                  : !state.listo
-                      ? const Cargando()
-                      : RefreshIndicator(
-                          color: Paleta.tinta,
-                          onRefresh: _cubit.cargar,
-                          child: _contenido(state),
-                        ),
-            ),
+  Widget build(BuildContext context) => BlocBuilder<OrganizarCubit, OrganizarState>(
+        builder: (context, state) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: state.jornadas.isEmpty ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+          child: Scaffold(
+            body: state.error != null
+                ? SafeArea(child: AppErrorWidget(mensaje: state.error!, onRetry: _cubit.cargar))
+                : !state.listo
+                    ? const Cargando()
+                    : RefreshIndicator(
+                        color: Paleta.tinta,
+                        onRefresh: _cubit.cargar,
+                        child: _contenido(state),
+                      ),
           ),
         ),
       );
 
+  /// La siguiente jornada y cómo va de llena.
+  Widget _portada(JornadaPropia j) => Portada(
+        foto: j.foto,
+        alto: 224,
+        children: [
+          Text('${j.fincaNombre}, ${cuantoFalta(j.fecha).toLowerCase()}',
+              style: Textos.titulo.copyWith(color: Colors.white)),
+          Text('${ReservaModel.tipoLabel(j.tipo)}, ${fechaLarga(j.fecha)}'),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            children: [
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Plazas(total: j.plazas, ocupadas: j.ocupadas - j.pedidas, pedidas: j.pedidas, sobreFoto: true),
+                  Text(_ocupacion(j), style: const TextStyle(fontWeight: FontWeight.w600)),
+                ],
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.zero,
+                  textStyle: const TextStyle(
+                    fontFamily: 'InstrumentSans',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.underline,
+                    decorationColor: Colors.white,
+                  ),
+                ),
+                onPressed: () => _asistentes(j),
+                child: const Text('Asistentes'),
+              ),
+            ],
+          ),
+        ],
+      );
+
+  static String _ocupacion(JornadaPropia j) =>
+      j.libres <= 0 ? 'Completa' : '${j.ocupadas} de ${contar(j.plazas, 'plaza')}';
+
   Widget _contenido(OrganizarState state) => ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 18, bottom: 28),
+        padding: const EdgeInsets.only(bottom: 28),
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: margen),
-            child: Text('Organizar', style: Textos.pantalla),
-          ),
-          const SizedBox(height: 8),
+          if (state.jornadas.firstOrNull case final j?)
+            _portada(j)
+          else
+            Padding(
+              padding: EdgeInsets.fromLTRB(margen, MediaQuery.paddingOf(context).top + 18, margen, 4),
+              child: Text('Organizar', style: Textos.pantalla),
+            ),
+          const SizedBox(height: 4),
           Pestanas<_Parte>(
             opciones: [
               (_Parte.pendientes, 'Por responder ${state.pendientes.length}'),
@@ -107,36 +158,73 @@ class _OrganizarPageState extends State<OrganizarPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text('${r.clienteNombre}, ${contar(r.numeroPersonas, 'persona')}',
-                        style: Textos.fuerte.copyWith(fontSize: 17)),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox.square(dimension: 84, child: FotoFinca(url: r.fincaImageUrl)),
                   ),
-                  const SizedBox(width: 12),
-                  Text(euros(r.precioTotal), style: Textos.fuerte),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          children: [
+                            Text(r.clienteNombre, style: Textos.fuerte.copyWith(fontSize: 17)),
+                            Text(euros(r.precioTotal), style: Textos.fuerte),
+                          ],
+                        ),
+                        Text('${contar(r.numeroPersonas, 'persona')}, ${fechaLarga(r.fechaInicio)}',
+                            style: Textos.suave),
+                        Text('${ReservaModel.tipoLabel(r.tipoReserva)} en ${r.fincaNombre}', style: Textos.suave),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              Text('${ReservaModel.tipoLabel(r.tipoReserva)} en ${r.fincaNombre}', style: Textos.suave),
-              Text(mayuscula(fechaLarga(r.fechaInicio)), style: Textos.suave),
-              if (r.notas?.isNotEmpty ?? false) Text('“${r.notas}”'),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    onPressed: _ocupada == null ? () => _responder(r, 'confirmada') : null,
-                    child: Text(_ocupada == r.id ? 'Guardando…' : 'Aceptar'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _ocupada == null ? () => _responder(r, 'cancelada') : null,
-                    child: const Text('Rechazar'),
-                  ),
-                ],
+              if (r.notas?.isNotEmpty ?? false) ...[const SizedBox(height: 10), Text('“${r.notas}”')],
+              if (state.jornadas.where((j) => j.id == r.eventoId).firstOrNull case final j?) ...[
+                const SizedBox(height: 12),
+                _siAceptas(r, j),
+              ],
+              const SizedBox(height: 14),
+              DosBotones(
+                OutlinedButton(
+                  onPressed: _ocupada == null ? () => _responder(r, 'cancelada') : null,
+                  child: const Text('Rechazar'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: _ocupada == null ? () => _responder(r, 'confirmada') : null,
+                  child: Text(_ocupada == r.id ? 'Guardando…' : 'Aceptar'),
+                ),
               ),
             ],
           ),
       ];
+
+  Widget _siAceptas(ReservaModel r, JornadaPropia j) {
+    final confirmadas = j.ocupadas - j.pedidas;
+    final quedan = j.plazas - confirmadas - r.numeroPersonas;
+    final otras = j.pedidas - r.numeroPersonas;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Plazas(total: j.plazas, ocupadas: confirmadas, pedidas: r.numeroPersonas),
+        Text(
+          '${switch (quedan) {
+            <= 0 => 'Si aceptas, se completa',
+            1 => 'Si aceptas, queda una plaza de ${j.plazas}',
+            _ => 'Si aceptas, quedan $quedan plazas de ${j.plazas}',
+          }}${otras > 0 ? '. Hay $otras más por responder' : ''}',
+          style: const TextStyle(fontSize: 15),
+        ),
+      ],
+    );
+  }
 
   List<Widget> _jornadas(OrganizarState state) => [
         _boton('Añadir jornada', () => _abrir(const JornadaSheet())),
@@ -149,16 +237,7 @@ class _OrganizarPageState extends State<OrganizarPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 52,
-                    child: Column(
-                      children: [
-                        Text('${j.fecha.day}', style: Textos.titulo),
-                        Text(mesCorto(j.fecha), style: Textos.suave),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
+                  Dia(j.fecha, debajo: mesCorto(j.fecha), letra: 26),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,13 +249,9 @@ class _OrganizarPageState extends State<OrganizarPage> {
                             Expanded(child: Text(j.nombre, style: Textos.fuerte)),
                           ],
                         ),
-                        Text(
-                          j.libres <= 0
-                              ? 'Completa, ${contar(j.plazas, 'plaza')}'
-                              : '${j.ocupadas} de ${contar(j.plazas, 'plaza')}',
-                          style: Textos.suave,
-                        ),
-                        Text('${euros(j.precio)} por persona', style: Textos.suave),
+                        Text('${_ocupacion(j)}. ${euros(j.precio)} por persona', style: Textos.suave),
+                        const SizedBox(height: 7),
+                        Plazas(total: j.plazas, ocupadas: j.ocupadas - j.pedidas, pedidas: j.pedidas),
                       ],
                     ),
                   ),
@@ -235,10 +310,7 @@ class _OrganizarPageState extends State<OrganizarPage> {
   void _opciones(JornadaPropia j) => _abrir(JornadaOpcionesSheet(
         jornada: j,
         alEditar: () => _abrir(JornadaSheet(jornada: j)),
-        alPasarLista: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => AsistentesPage(jornada: j, repo: _cubit.repo)),
-        ),
+        alPasarLista: () => _asistentes(j),
       ));
 }
 
